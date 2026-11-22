@@ -3,7 +3,7 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import {
   Plus, Search, MoreVertical, Pencil, Trash2,
   ExternalLink, Copy, Check, Eye, EyeOff,
-  PlayCircle, PauseCircle, BookOpen, Send, CheckCircle2
+  PlayCircle, PauseCircle, BookOpen, Send, CheckCircle2, FolderOpen
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -46,6 +46,7 @@ import {
   patchConclusao, rotuloConclusao, type FiltroConclusao,
 } from "@/lib/cursoConclusao";
 import { hojeBrasilia } from "@/lib/entrega";
+import { excluirMateriaisDoCurso } from "@/lib/cursoMateriais";
 import { useBusca } from "@/lib/useBusca";
 import { MensagemBusca } from "@/components/MensagemBusca";
 
@@ -114,6 +115,15 @@ function CursosPage() {
   const [editingCourse, setEditingCourse] = useState<Curso | null>(null);
   const [deletingCourse, setDeletingCourse] = useState<Curso | null>(null);
   // Cursos cuja conclusão está sendo gravada (a ref barra o clique duplo antes do próximo render)
+  const [qtdMateriais, setQtdMateriais] = useState<Record<string, number>>({});
+  useEffect(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    void (supabase.from("curso_materiais" as never) as any).select("curso_id").neq("tipo", "pasta").then(({ data }: { data: { curso_id: string }[] | null }) => {
+      const c: Record<string, number> = {};
+      for (const r of data ?? []) c[r.curso_id] = (c[r.curso_id] ?? 0) + 1;
+      setQtdMateriais(c);
+    });
+  }, []);
   const [gravandoConclusao, setGravandoConclusao] = useState<string[]>([]);
   const gravandoRef = useRef(new Set<string>());
 
@@ -158,6 +168,7 @@ function CursosPage() {
   const handleDeleteCourse = async () => {
     if (!deletingCourse) return;
     try {
+      await excluirMateriaisDoCurso(deletingCourse.id); // apaga os arquivos no R2 (o cascade só apagaria as linhas)
       const { error } = await supabase
         .from("cursos")
         .delete()
@@ -411,6 +422,8 @@ function CursosPage() {
                   onToggleStatus={() => handleToggleStatus(curso.id, curso.em_andamento)}
                   onToggleConclusao={() => handleToggleConclusao(curso)}
                   gravandoConclusao={gravandoConclusao.includes(curso.id)}
+                  materiais={qtdMateriais[curso.id] ?? 0}
+                  onMateriais={() => navigate({ to: "/cursos/$id", params: { id: curso.id } })}
                 />
               ))}
             </div>
@@ -434,6 +447,8 @@ function CursosPage() {
                   onToggleStatus={() => handleToggleStatus(curso.id, curso.em_andamento)}
                   onToggleConclusao={() => handleToggleConclusao(curso)}
                   gravandoConclusao={gravandoConclusao.includes(curso.id)}
+                  materiais={qtdMateriais[curso.id] ?? 0}
+                  onMateriais={() => navigate({ to: "/cursos/$id", params: { id: curso.id } })}
                 />
               ))}
             </div>
@@ -457,6 +472,8 @@ function CursosPage() {
                   onToggleStatus={() => handleToggleStatus(curso.id, curso.em_andamento)}
                   onToggleConclusao={() => handleToggleConclusao(curso)}
                   gravandoConclusao={gravandoConclusao.includes(curso.id)}
+                  materiais={qtdMateriais[curso.id] ?? 0}
+                  onMateriais={() => navigate({ to: "/cursos/$id", params: { id: curso.id } })}
                 />
               ))}
             </div>
@@ -540,13 +557,15 @@ function CursosPage() {
   );
 }
 
-function CourseCard({ curso, onEdit, onDelete, onToggleStatus, onToggleConclusao, gravandoConclusao }: {
+function CourseCard({ curso, onEdit, onDelete, onToggleStatus, onToggleConclusao, gravandoConclusao, materiais, onMateriais }: {
   curso: Curso;
   onEdit: () => void;
   onDelete: () => void;
   onToggleStatus: () => void;
   onToggleConclusao: () => void;
   gravandoConclusao: boolean;
+  materiais: number;
+  onMateriais: () => void;
 }) {
   const tipoAcesso = tipoAcessoDe(curso.tipo_acesso);
   const aulas = parseAulas(curso.aulas);
@@ -646,6 +665,9 @@ function CourseCard({ curso, onEdit, onDelete, onToggleStatus, onToggleConclusao
       </CardHeader>
 
       <CardContent className="px-4 py-0 space-y-3">
+        <Button variant="outline" size="sm" className="w-full gap-2" onClick={onMateriais}>
+          <FolderOpen size={14} /> Materiais{materiais > 0 ? ` (${materiais})` : ""}
+        </Button>
         {tipoAcesso === "drive" && (
           <div className="bg-muted/50 rounded-lg p-3 border border-muted-foreground/10">
             <span className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Aulas no Google Drive · {aulas.length}</span>
