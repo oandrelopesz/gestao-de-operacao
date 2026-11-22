@@ -170,7 +170,7 @@ function HubMateriais() {
                 onDragEnd={() => setArrastandoId(null)}
                 className={cn(
                   "overflow-hidden transition-all duration-300",
-                  c.em_andamento ? "border-l-4 border-l-emerald-500 shadow-sm" : "opacity-75",
+                  c.em_andamento ? "border-emerald-500/40 bg-emerald-500/5 shadow-sm" : "opacity-75",
                   arrastandoId === c.id && "opacity-40",
                 )}
               >
