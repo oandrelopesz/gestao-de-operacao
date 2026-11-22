@@ -28,6 +28,7 @@ import { Route as AuthenticatedNpsRouteImport } from './routes/_authenticated/np
 import { Route as AuthenticatedNotasRouteImport } from './routes/_authenticated/notas'
 import { Route as AuthenticatedLivrosRouteImport } from './routes/_authenticated/livros'
 import { Route as AuthenticatedLinksRouteImport } from './routes/_authenticated/links'
+import { Route as AuthenticatedLembretesRouteImport } from './routes/_authenticated/lembretes'
 import { Route as AuthenticatedInstagramRouteImport } from './routes/_authenticated/instagram'
 import { Route as AuthenticatedIdeiasRouteImport } from './routes/_authenticated/ideias'
 import { Route as AuthenticatedHojeRouteImport } from './routes/_authenticated/hoje'
@@ -146,6 +147,11 @@ const AuthenticatedLivrosRoute = AuthenticatedLivrosRouteImport.update({
 const AuthenticatedLinksRoute = AuthenticatedLinksRouteImport.update({
   id: '/links',
   path: '/links',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedLembretesRoute = AuthenticatedLembretesRouteImport.update({
+  id: '/lembretes',
+  path: '/lembretes',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
 const AuthenticatedInstagramRoute = AuthenticatedInstagramRouteImport.update({
@@ -297,6 +303,7 @@ export interface FileRoutesByFullPath {
   '/hoje': typeof AuthenticatedHojeRoute
   '/ideias': typeof AuthenticatedIdeiasRoute
   '/instagram': typeof AuthenticatedInstagramRoute
+  '/lembretes': typeof AuthenticatedLembretesRoute
   '/links': typeof AuthenticatedLinksRoute
   '/livros': typeof AuthenticatedLivrosRoute
   '/notas': typeof AuthenticatedNotasRoute
@@ -340,6 +347,7 @@ export interface FileRoutesByTo {
   '/hoje': typeof AuthenticatedHojeRoute
   '/ideias': typeof AuthenticatedIdeiasRoute
   '/instagram': typeof AuthenticatedInstagramRoute
+  '/lembretes': typeof AuthenticatedLembretesRoute
   '/links': typeof AuthenticatedLinksRoute
   '/livros': typeof AuthenticatedLivrosRoute
   '/notas': typeof AuthenticatedNotasRoute
@@ -386,6 +394,7 @@ export interface FileRoutesById {
   '/_authenticated/hoje': typeof AuthenticatedHojeRoute
   '/_authenticated/ideias': typeof AuthenticatedIdeiasRoute
   '/_authenticated/instagram': typeof AuthenticatedInstagramRoute
+  '/_authenticated/lembretes': typeof AuthenticatedLembretesRoute
   '/_authenticated/links': typeof AuthenticatedLinksRoute
   '/_authenticated/livros': typeof AuthenticatedLivrosRoute
   '/_authenticated/notas': typeof AuthenticatedNotasRoute
@@ -433,6 +442,7 @@ export interface FileRouteTypes {
     | '/hoje'
     | '/ideias'
     | '/instagram'
+    | '/lembretes'
     | '/links'
     | '/livros'
     | '/notas'
@@ -476,6 +486,7 @@ export interface FileRouteTypes {
     | '/hoje'
     | '/ideias'
     | '/instagram'
+    | '/lembretes'
     | '/links'
     | '/livros'
     | '/notas'
@@ -521,6 +532,7 @@ export interface FileRouteTypes {
     | '/_authenticated/hoje'
     | '/_authenticated/ideias'
     | '/_authenticated/instagram'
+    | '/_authenticated/lembretes'
     | '/_authenticated/links'
     | '/_authenticated/livros'
     | '/_authenticated/notas'
@@ -683,6 +695,13 @@ declare module '@tanstack/react-router' {
       path: '/links'
       fullPath: '/links'
       preLoaderRoute: typeof AuthenticatedLinksRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/lembretes': {
+      id: '/_authenticated/lembretes'
+      path: '/lembretes'
+      fullPath: '/lembretes'
+      preLoaderRoute: typeof AuthenticatedLembretesRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/instagram': {
@@ -876,6 +895,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedHojeRoute: typeof AuthenticatedHojeRoute
   AuthenticatedIdeiasRoute: typeof AuthenticatedIdeiasRoute
   AuthenticatedInstagramRoute: typeof AuthenticatedInstagramRoute
+  AuthenticatedLembretesRoute: typeof AuthenticatedLembretesRoute
   AuthenticatedLinksRoute: typeof AuthenticatedLinksRoute
   AuthenticatedLivrosRoute: typeof AuthenticatedLivrosRoute
   AuthenticatedNotasRoute: typeof AuthenticatedNotasRoute
@@ -919,6 +939,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedHojeRoute: AuthenticatedHojeRoute,
   AuthenticatedIdeiasRoute: AuthenticatedIdeiasRoute,
   AuthenticatedInstagramRoute: AuthenticatedInstagramRoute,
+  AuthenticatedLembretesRoute: AuthenticatedLembretesRoute,
   AuthenticatedLinksRoute: AuthenticatedLinksRoute,
   AuthenticatedLivrosRoute: AuthenticatedLivrosRoute,
   AuthenticatedNotasRoute: AuthenticatedNotasRoute,

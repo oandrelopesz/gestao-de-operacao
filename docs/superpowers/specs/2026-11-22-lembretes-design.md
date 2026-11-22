@@ -70,6 +70,15 @@ Testes em `src/lib/lembretes.test.ts`, no mesmo estilo de `dashboard.test.ts`.
 - Data final do lembrete e lembretes compartilhados com outras pessoas.
 - Lembrete com prazo de adiamento configurável por lembrete (o tempo é escolhido no próprio popup).
 
-## 9. Próximo passo
+## 9. Decisões de implementação
 
-Depois da revisão deste arquivo pelo André: plano de implementação (writing-plans), e só então código.
+- **Janela de recuperação:** 7 dias. Avisos mais antigos que isso não são recriados nem mostrados. Um lembrete nunca gera aviso de antes da própria criação.
+- **Fuso:** Brasília fixo (-03:00), sem horário de verão desde 2019.
+- **Dia 31 (mensal):** em meses que não têm esse dia, o lembrete não dispara. Está escrito no formulário.
+- **Adiar:** o tempo (5, 10, 15 ou 30 min) é escolhido no próprio popup.
+- **Local no menu:** grupo Operação (sidebar clássica) e grupo Hoje (aparências Painel e Editorial), logo depois de Agenda.
+- **Tipos gerados:** as tabelas novas ainda não estão nos tipos gerados do Supabase; o acesso usa o mesmo padrão de `useMateriais.ts`.
+
+## 10. Próximo passo
+
+Implementado e testado; publicação na `main` depois dos testes no navegador.

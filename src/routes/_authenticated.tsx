@@ -25,6 +25,7 @@ import { LINK_HOJE, NAV_GROUPS } from "@/lib/nav";
 import { toast } from "sonner";
 import { limparIdToken } from "@/lib/googleAuth";
 import { marcarTodosVistos, useAvisosFormularios } from "@/lib/formulariosEnvios";
+import { PopupLembretes } from "@/components/lembretes/PopupLembretes";
 
 export const Route = createFileRoute("/_authenticated")({
   beforeLoad: async () => {
@@ -380,6 +381,7 @@ function AuthenticatedLayout({ session }: { session: any }) {
           </div>
           <MobileNav onMais={() => setIsSidebarOpen(true)} maisAberto={isSidebarOpen} novos={avisosNaoVistos.length} />
           <AtualizarAoVoltar onRecarregarPagina={recarregarPagina} />
+          <PopupLembretes />
         </main>
       </div>
     </PlataformasProvider>

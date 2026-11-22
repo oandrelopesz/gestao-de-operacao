@@ -1,6 +1,7 @@
 // Menu lateral: grupos e links (a ordem/visibilidade configurável vem do menuConfig)
 import {
   AudioLines,
+  BellRing,
   Inbox,
   Workflow,
   StickyNote,
@@ -50,6 +51,7 @@ export const NAV_GROUPS: { title: string; links: NavLink[] }[] = [
     links: [
       { label: "Demandas", icon: <LayoutDashboard size={17} />, to: "/", palavras: ["tarefas", "pendências", "afazeres", "kanban"] },
       { label: "Agenda", icon: <CalendarDays size={17} />, to: "/agenda", palavras: ["calendário", "reuniões", "reunião", "eventos", "compromissos"] },
+      { label: "Lembretes", icon: <BellRing size={17} />, to: "/lembretes", palavras: ["lembrar", "alarme", "aviso", "remédio", "recorrente", "agendar aviso"] },
       { label: "Onboarding", icon: <Rocket size={17} />, to: "/onboarding", palavras: ["implantação", "novos clientes", "início"] },
       { label: "Roadmap", icon: <MapIcon size={17} />, to: "/roadmap", palavras: ["planejamento", "etapas", "trilha"] },
       { label: "Ideias", icon: <Lightbulb size={17} />, to: "/ideias", palavras: ["brainstorm", "sugestões"] },
