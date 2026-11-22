@@ -151,7 +151,7 @@ function criarRotaFireflies({ config, rotinas, travas }) {
 
   return async function rotaFireflies(caminho, req, responder) {
     if (req.headers["x-worker-key"] !== config.workerKey) return responder(401, { ok: false, erro: "chave inválida" });
-    if (!config.firefliesApiKey || !config.supabaseAnonKey) return responder(503, { ok: false, erro: "Fireflies não configurado" });
+    if (!config.firefliesApiKey || !(config.supabaseSecretKey || config.supabaseAnonKey)) return responder(503, { ok: false, erro: "Fireflies não configurado" });
     let corpo;
     try {
       corpo = await lerJson(req);

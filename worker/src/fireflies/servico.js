@@ -344,7 +344,7 @@ export function depsReais(config, { fetch: _fetch = fetch } = {}) {
   const cacheGoogle = {};
   return {
     fireflies: criarFireflies({ apiKey: config.firefliesApiKey, fetch: _fetch }),
-    banco: criarBanco({ supabaseUrl: config.supabaseUrl, anonKey: config.supabaseAnonKey, fetch: _fetch }),
+    banco: criarBanco({ supabaseUrl: config.supabaseUrl, anonKey: config.supabaseSecretKey || config.supabaseAnonKey, fetch: _fetch }),
     documentos: documentosReais,
     tokenGoogle: () => tokenGoogle({ supabaseUrl: config.supabaseUrl, swipeKey: config.swipeKey, fetch: _fetch, cache: cacheGoogle }),
     esquecerTokenGoogle: () => { cacheGoogle.token = null; },

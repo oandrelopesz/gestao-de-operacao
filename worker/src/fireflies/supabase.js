@@ -19,10 +19,11 @@ const entreAspas = (v) => `"${String(v).replace(/\\/g, "\\\\").replace(/"/g, '\\
 
 const caminhoStorage = (caminho) => String(caminho).split("/").map(encodeURIComponent).join("/");
 
-export function criarBanco({ supabaseUrl, anonKey, fetch: _fetch = fetch }) {
+// `chave`: chave secreta nova (sb_secret_…, só no apikey: não é JWT, não vai no Bearer) ou a legada/anon (JWT ou não).
+export function criarBanco({ supabaseUrl, anonKey: chave, fetch: _fetch = fetch }) {
   const rest = `${supabaseUrl}/rest/v1`;
   const storage = `${supabaseUrl}/storage/v1/object/${BUCKET}`;
-  const autorizacao = { apikey: anonKey, Authorization: `Bearer ${anonKey}` };
+  const autorizacao = chave.startsWith("sb_") ? { apikey: chave } : { apikey: chave, Authorization: `Bearer ${chave}` };
 
   async function pedir(url, init = {}) {
     const r = await _fetch(url, { ...init, headers: { ...autorizacao, ...(init.headers || {}) } });

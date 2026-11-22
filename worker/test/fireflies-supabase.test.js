@@ -16,6 +16,15 @@ function fakeFetch(respostas) {
 
 const novo = (f) => criarBanco({ supabaseUrl: "https://sb.test", anonKey: "anon", fetch: f });
 
+test("chave sb_secret vai só no apikey, sem Bearer", async () => {
+  const f = fakeFetch([{ status: 200, body: "[]" }]);
+  const banco = criarBanco({ supabaseUrl: "https://sb.test", anonKey: "sb_secret_teste", fetch: f });
+  await banco.pendencias();
+  const h = f.chamadas[0].init.headers;
+  assert.equal(h.apikey, "sb_secret_teste");
+  assert.equal(h.Authorization, undefined);
+});
+
 test("upsertReuniao faz POST com merge-duplicates e a chave pública", async () => {
   const f = fakeFetch([{ status: 201, body: "" }]);
   await novo(f).upsertReuniao({ id: "a", titulo: "X", status: "pronto" });
