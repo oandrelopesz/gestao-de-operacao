@@ -5,7 +5,7 @@ import { MODULOS_R2, arquivoDaImagemNota, caminhoValido, chaveR2, urlFixaR2, url
 const SB = "https://abc.supabase.co";
 
 test("MODULOS_R2 liga cada módulo ao bucket antigo do Supabase", () => {
-  assert.deepEqual(MODULOS_R2, { arquivos: "pdfs", notas: "notas", fluxogramas: "fluxogramas", instagram: "instagram", central: "central" });
+  assert.deepEqual(MODULOS_R2, { arquivos: "pdfs", notas: "notas", fluxogramas: "fluxogramas", instagram: "instagram", central: "central", cursos: "cursos" });
 });
 
 test("urlFixaR2 monta o endereço fixo com a chave codificada", () => {
@@ -48,4 +48,7 @@ test("arquivoDaImagemNota nunca lança e recusa caminho perigoso também no ende
   assert.equal(arquivoDaImagemNota(`${SB}/storage/v1/object/public/notas/..%2Fx`), null);
   assert.equal(arquivoDaImagemNota(`${SB}/storage/v1/object/public/notas/a%zz.png`), null);
   assert.equal(arquivoDaImagemNota(`${SB}/functions/v1/r2?c=%zz`), null);
+});
+test("módulo cursos gera chave cursos/<caminho>", () => {
+  assert.equal(chaveR2("cursos", "abc.pdf"), "cursos/abc.pdf");
 });

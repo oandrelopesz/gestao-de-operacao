@@ -35,7 +35,7 @@ const env = (k: string) => Deno.env.get(k) || "";
 // ------------------------------------------------------------------ chaves
 
 /** Módulo do sistema → bucket onde os arquivos dele ficavam no Supabase (igual a src/lib/r2Chaves.ts). */
-const MODULOS: Record<string, string> = { arquivos: "pdfs", notas: "notas", fluxogramas: "fluxogramas", instagram: "instagram", central: "central" };
+const MODULOS: Record<string, string> = { arquivos: "pdfs", notas: "notas", fluxogramas: "fluxogramas", instagram: "instagram", central: "central", cursos: "cursos" };
 
 /** Mesma regra de src/lib/r2Chaves.ts (esta função é publicada sozinha e não importa código do app). */
 function chaveValida(chave: unknown): chave is string {

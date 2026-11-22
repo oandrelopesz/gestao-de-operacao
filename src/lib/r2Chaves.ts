@@ -9,6 +9,7 @@ export const MODULOS_R2 = {
   fluxogramas: "fluxogramas",
   instagram: "instagram",
   central: "central",
+  cursos: "cursos",
 } as const;
 export type ModuloR2 = keyof typeof MODULOS_R2;
 
