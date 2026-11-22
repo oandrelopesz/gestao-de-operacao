@@ -314,10 +314,16 @@ function CursosPage() {
           <h1 className="text-2xl font-bold tracking-tight">Cursos</h1>
           <p className="text-muted-foreground text-sm">Repositório pessoal de cursos por categoria. Gerencie as categorias na aba Admin.</p>
         </div>
-        <Button onClick={handleAddCourse} className="gap-2">
-          <Plus size={18} />
-          Novo curso
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" className="gap-2" onClick={() => navigate({ to: "/cursos/materiais" })}>
+            <FolderOpen size={18} />
+            Materiais dos cursos
+          </Button>
+          <Button onClick={handleAddCourse} className="gap-2">
+            <Plus size={18} />
+            Novo curso
+          </Button>
+        </div>
       </div>
 
       <div className="flex flex-col gap-4">

@@ -49,6 +49,7 @@ import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/
 import { Route as AuthenticatedAcessosRouteImport } from './routes/_authenticated/acessos'
 import { Route as AuthenticatedFluxogramasIndexRouteImport } from './routes/_authenticated/fluxogramas.index'
 import { Route as AuthenticatedFluxogramasIdRouteImport } from './routes/_authenticated/fluxogramas.$id'
+import { Route as AuthenticatedCursosMateriaisRouteImport } from './routes/_authenticated/cursos_.materiais'
 import { Route as AuthenticatedCursosIdRouteImport } from './routes/_authenticated/cursos_.$id'
 import { Route as AuthenticatedClienteIdRouteImport } from './routes/_authenticated/cliente.$id'
 
@@ -256,6 +257,12 @@ const AuthenticatedFluxogramasIdRoute =
     path: '/fluxogramas/$id',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedCursosMateriaisRoute =
+  AuthenticatedCursosMateriaisRouteImport.update({
+    id: '/cursos_/materiais',
+    path: '/cursos/materiais',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedCursosIdRoute = AuthenticatedCursosIdRouteImport.update({
   id: '/cursos_/$id',
   path: '/cursos/$id',
@@ -307,6 +314,7 @@ export interface FileRoutesByFullPath {
   '/ver-depois': typeof AuthenticatedVerDepoisRoute
   '/cliente/$id': typeof AuthenticatedClienteIdRoute
   '/cursos/$id': typeof AuthenticatedCursosIdRoute
+  '/cursos/materiais': typeof AuthenticatedCursosMateriaisRoute
   '/fluxogramas/$id': typeof AuthenticatedFluxogramasIdRoute
   '/fluxogramas/': typeof AuthenticatedFluxogramasIndexRoute
 }
@@ -350,6 +358,7 @@ export interface FileRoutesByTo {
   '/': typeof AuthenticatedIndexRoute
   '/cliente/$id': typeof AuthenticatedClienteIdRoute
   '/cursos/$id': typeof AuthenticatedCursosIdRoute
+  '/cursos/materiais': typeof AuthenticatedCursosMateriaisRoute
   '/fluxogramas/$id': typeof AuthenticatedFluxogramasIdRoute
   '/fluxogramas': typeof AuthenticatedFluxogramasIndexRoute
 }
@@ -395,6 +404,7 @@ export interface FileRoutesById {
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/cliente/$id': typeof AuthenticatedClienteIdRoute
   '/_authenticated/cursos_/$id': typeof AuthenticatedCursosIdRoute
+  '/_authenticated/cursos_/materiais': typeof AuthenticatedCursosMateriaisRoute
   '/_authenticated/fluxogramas/$id': typeof AuthenticatedFluxogramasIdRoute
   '/_authenticated/fluxogramas/': typeof AuthenticatedFluxogramasIndexRoute
 }
@@ -440,6 +450,7 @@ export interface FileRouteTypes {
     | '/ver-depois'
     | '/cliente/$id'
     | '/cursos/$id'
+    | '/cursos/materiais'
     | '/fluxogramas/$id'
     | '/fluxogramas/'
   fileRoutesByTo: FileRoutesByTo
@@ -483,6 +494,7 @@ export interface FileRouteTypes {
     | '/'
     | '/cliente/$id'
     | '/cursos/$id'
+    | '/cursos/materiais'
     | '/fluxogramas/$id'
     | '/fluxogramas'
   id:
@@ -527,6 +539,7 @@ export interface FileRouteTypes {
     | '/_authenticated/'
     | '/_authenticated/cliente/$id'
     | '/_authenticated/cursos_/$id'
+    | '/_authenticated/cursos_/materiais'
     | '/_authenticated/fluxogramas/$id'
     | '/_authenticated/fluxogramas/'
   fileRoutesById: FileRoutesById
@@ -819,6 +832,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFluxogramasIdRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/cursos_/materiais': {
+      id: '/_authenticated/cursos_/materiais'
+      path: '/cursos/materiais'
+      fullPath: '/cursos/materiais'
+      preLoaderRoute: typeof AuthenticatedCursosMateriaisRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/cursos_/$id': {
       id: '/_authenticated/cursos_/$id'
       path: '/cursos/$id'
@@ -874,6 +894,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedClienteIdRoute: typeof AuthenticatedClienteIdRoute
   AuthenticatedCursosIdRoute: typeof AuthenticatedCursosIdRoute
+  AuthenticatedCursosMateriaisRoute: typeof AuthenticatedCursosMateriaisRoute
   AuthenticatedFluxogramasIdRoute: typeof AuthenticatedFluxogramasIdRoute
   AuthenticatedFluxogramasIndexRoute: typeof AuthenticatedFluxogramasIndexRoute
 }
@@ -916,6 +937,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
   AuthenticatedClienteIdRoute: AuthenticatedClienteIdRoute,
   AuthenticatedCursosIdRoute: AuthenticatedCursosIdRoute,
+  AuthenticatedCursosMateriaisRoute: AuthenticatedCursosMateriaisRoute,
   AuthenticatedFluxogramasIdRoute: AuthenticatedFluxogramasIdRoute,
   AuthenticatedFluxogramasIndexRoute: AuthenticatedFluxogramasIndexRoute,
 }

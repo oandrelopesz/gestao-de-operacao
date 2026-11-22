@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, FilePlus2, FolderPlus, FolderUp, Link2, Loader2, NotebookText, ArrowLeft, Search, Trash2, FolderInput } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { atualizarMaterial, baixarMaterial, baixarPastaZip, reordenar, salvarBlob } from "@/lib/cursoMateriais";
@@ -27,6 +28,7 @@ function MateriaisDoCurso() {
   const envio = usePainelEnvio(cursoId, materiais);
 
   const [nomeCurso, setNomeCurso] = useState("");
+  const [assistindo, setAssistindo] = useState(false);
   const [pastaId, setPastaId] = useState<string | null>(null);
   const [busca, setBusca] = useState("");
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
@@ -43,7 +45,7 @@ function MateriaisDoCurso() {
   const arrastadoRef = useRef<string>("");
 
   useEffect(() => {
-    void supabase.from("cursos").select("nome").eq("id", cursoId).maybeSingle().then(({ data }) => setNomeCurso(data?.nome ?? ""));
+    void supabase.from("cursos").select("nome, em_andamento").eq("id", cursoId).maybeSingle().then(({ data }) => { setNomeCurso(data?.nome ?? ""); setAssistindo(!!data?.em_andamento); });
   }, [cursoId]);
 
   // Se a pasta aberta sumir (excluída aqui ou em outra aba), volta ao Geral
@@ -100,8 +102,14 @@ function MateriaisDoCurso() {
       }}
     >
       <header className="space-y-2">
-        <Button variant="ghost" size="sm" className="-ml-2 gap-1.5" onClick={() => navigate({ to: "/cursos" })}><ArrowLeft size={14} /> Cursos</Button>
-        <h1 className="text-2xl font-semibold">{nomeCurso || "Curso"}</h1>
+        <div className="-ml-2 flex flex-wrap gap-1">
+          <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => navigate({ to: "/cursos/materiais" })}><ArrowLeft size={14} /> Materiais dos cursos</Button>
+          <Button variant="ghost" size="sm" onClick={() => navigate({ to: "/cursos" })}>Cursos</Button>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-semibold">{nomeCurso || "Curso"}</h1>
+          {assistindo && <Badge className="h-5 border-transparent bg-emerald-600 text-[10px] font-semibold text-white hover:bg-emerald-600">Assistindo</Badge>}
+        </div>
         <ConsumoR2 cursoBytes={tamanhoDoCurso(materiais)} totalBytes={totalR2} />
       </header>
 
