@@ -541,7 +541,7 @@ function CursosPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Remover "{deletingCourse?.nome}"?</AlertDialogTitle>
             <AlertDialogDescription>
-              O login e a senha serão deletados permanentemente. Esta ação não pode ser desfeita.
+              O login, a senha e todos os materiais do curso (pastas, arquivos, links e notas) serão deletados permanentemente. Esta ação não pode ser desfeita.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
