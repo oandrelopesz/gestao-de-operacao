@@ -93,7 +93,7 @@ export function PopupLembretes() {
   return (
     <Dialog open={visiveis.length > 0}>
       <DialogContent
-        className="max-w-md [&>button]:hidden"
+        className="max-w-md [&>button]:hidden duration-500 data-[state=open]:slide-in-from-bottom-8 data-[state=open]:zoom-in-90 data-[state=closed]:duration-300 data-[state=closed]:slide-out-to-bottom-8 data-[state=closed]:zoom-out-95"
         onEscapeKeyDown={(e) => e.preventDefault()}
         onPointerDownOutside={(e) => e.preventDefault()}
         onInteractOutside={(e) => e.preventDefault()}
