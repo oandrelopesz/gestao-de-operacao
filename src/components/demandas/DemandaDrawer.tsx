@@ -44,6 +44,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ClientePicker } from "@/components/demandas/ClientePicker";
 import { useAgencias } from "@/lib/agencias";
 import { clientesDaDemanda } from "@/lib/clientesDaDemanda";
+import { clientesAoEditarTitulo } from "@/lib/clienteNoTitulo";
+import { toast } from "sonner";
 import { hojeBrasilia, diasDeAtraso, formatarDataCurta } from "@/lib/entrega";
 import { NOMES_DIA } from "@/lib/colunasDias";
 
@@ -130,8 +132,13 @@ export function DemandaDrawer({
   if (!demanda) return null;
 
   const handleTitleBlur = () => {
-    if (titulo !== demanda.titulo) {
-      saveUpdate({ titulo });
+    if (titulo === demanda.titulo) return;
+    // O cliente acompanha o título editado: sai o que só estava pelo nome antigo, entra o que o novo cita
+    const troca = clientesAoEditarTitulo(demanda, demanda.titulo, titulo, clientes);
+    saveUpdate(troca ? { titulo, ...troca } : { titulo });
+    if (troca) {
+      const nomes = clientesDaDemanda(troca).map((id) => clientes.find((c) => c.id === id)?.nome ?? "cliente");
+      toast.success(`Cliente: ${nomes.join(" + ")}`);
     }
   };
 

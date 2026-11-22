@@ -1,6 +1,8 @@
 // Reconhece no título de uma demanda nova os clientes citados ("Subir criativos PopAgro" → Pop Agro), para a
 // demanda já nascer atribuída. Nada reconhecido, ou só nome que serve para mais de um cliente, = sem cliente.
+// Ao editar o título no painel, o cliente acompanha o título (clientesAoEditarTitulo).
 // Regras puras, sem imports do app, para poder testar com `node --test`.
+import { clientesDaDemanda, type ClientesDaDemanda } from "./clientesDaDemanda.ts";
 
 export interface ClienteNome {
   id: string;
@@ -102,4 +104,29 @@ export function clientesNoTitulo(titulo: string, clientes: ClienteNome[]): strin
   for (const a of achados) if (!aceitos.some((b) => a.ini < b.fim && b.ini < a.fim)) aceitos.push(a);
   aceitos.sort((a, b) => a.ini - b.ini);
   return [...new Set(aceitos.map((a) => a.id))];
+}
+
+/**
+ * Ao editar o título no painel: sai o cliente que só estava pelo título antigo e entra o que o novo cita
+ * ("Subir criativos Amuny" → "Subir criativos Frutaria" troca Amuny por Frutaria). Cliente escolhido à mão (não
+ * citado no título antigo) fica. Devolve null quando não há o que mudar: título novo sem cliente reconhecido, mesmos
+ * clientes citados nos dois títulos (corrigir o texto não desfaz o que o André mudou à mão), demanda Pessoal ou de
+ * agência (escolha à mão), ou a demanda já tem exatamente esses clientes.
+ */
+export function clientesAoEditarTitulo(
+  d: ClientesDaDemanda & { pessoal?: boolean | null; agencia_id?: string | null },
+  tituloAntigo: string,
+  tituloNovo: string,
+  clientes: ClienteNome[],
+): { cliente_id: string | null; clientes_extras: string[] } | null {
+  if (d.pessoal || d.agencia_id) return null;
+  const depois = clientesNoTitulo(tituloNovo, clientes);
+  if (!depois.length) return null;
+  const antes = clientesNoTitulo(tituloAntigo, clientes);
+  if (depois.length === antes.length && depois.every((id) => antes.includes(id))) return null;
+  const atuais = clientesDaDemanda(d);
+  const ficam = atuais.filter((id) => !antes.includes(id) || depois.includes(id));
+  const novos = [...ficam, ...depois.filter((id) => !ficam.includes(id))];
+  if (novos.length === atuais.length && novos.every((id, i) => id === atuais[i])) return null;
+  return { cliente_id: novos[0] ?? null, clientes_extras: novos.slice(1) };
 }

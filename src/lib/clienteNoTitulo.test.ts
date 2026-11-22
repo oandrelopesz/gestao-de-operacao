@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { clientesNoTitulo } from "./clienteNoTitulo.ts";
+import { clientesAoEditarTitulo, clientesNoTitulo } from "./clienteNoTitulo.ts";
 
 // Nomes reais do cadastro (27/10/2026); o id é o próprio nome para o teste ler fácil
 const CLIENTES = [
@@ -68,4 +68,38 @@ test("começo de palavra não rouba nome inteiro de outro cliente nem vale para 
   assert.deepEqual(clientesNoTitulo("Relatório Dani", lista), ["Dani Arruda"]);
   assert.deepEqual(clientesNoTitulo("Relatório Danie", lista), ["Daniela Souza"]);
   assert.deepEqual(clientesNoTitulo("Agendar fisio", [{ id: "F", nome: "Fisioterapia Ativa" }]), []);
+});
+
+const LISTA = [...CLIENTES, { id: "Graziela Matana", nome: "Graziela Matana" }];
+const editar = (d: Parameters<typeof clientesAoEditarTitulo>[0], antigo: string, novo: string) =>
+  clientesAoEditarTitulo(d, antigo, novo, LISTA);
+
+test("editar o título troca o cliente citado: sai o do nome antigo, entra o do novo", () => {
+  assert.deepEqual(
+    editar({ cliente_id: "Dra Amuny Gobato", clientes_extras: [] }, "Subir criativos Amuny", "Subir criativos Frutaria"),
+    { cliente_id: "Frutaria Natural Food", clientes_extras: [] });
+  // sem cliente: o título corrigido atribui
+  assert.deepEqual(
+    editar({ cliente_id: null, clientes_extras: [] }, "Editar vídeos Gaby", "Editar vídeos Graziela Matana"),
+    { cliente_id: "Graziela Matana", clientes_extras: [] });
+  // vários clientes: só troca o que mudou no título
+  assert.deepEqual(
+    editar({ cliente_id: "Futebol Star", clientes_extras: ["Easy Shop"] }, "Otimizar Futebol Star e Easy Shop", "Otimizar Futebol Star e Avelore"),
+    { cliente_id: "Futebol Star", clientes_extras: ["Avelore"] });
+});
+
+test("editar o título mantém o escolhido à mão e não mexe quando não há o que trocar", () => {
+  // escolhido à mão (não estava no título antigo) fica, e o citado entra junto
+  assert.deepEqual(
+    editar({ cliente_id: "Syntropia Lab", clientes_extras: [] }, "Carrossel Francisco", "Carrossel Francisco e Avelore"),
+    { cliente_id: "Syntropia Lab", clientes_extras: ["Avelore"] });
+  // título novo sem cliente reconhecido: fica como está
+  assert.equal(editar({ cliente_id: "Dra Amuny Gobato", clientes_extras: [] }, "Subir criativos Amuny", "Subir criativos"), null);
+  // mesmos clientes citados (só corrigiu o texto): fica, mesmo que o André tenha tirado o cliente à mão
+  assert.equal(editar({ cliente_id: null, clientes_extras: [] }, "Subir criativs Amuny", "Subir criativos Amuny"), null);
+  // Pessoal e agência são escolha à mão
+  assert.equal(editar({ cliente_id: null, pessoal: true }, "Comprar presente", "Comprar presente Avelore"), null);
+  assert.equal(editar({ cliente_id: null, agencia_id: "effect" }, "Relatórios semanais", "Relatórios semanais Avelore"), null);
+  // já tem exatamente o que o título cita
+  assert.equal(editar({ cliente_id: "Avelore", clientes_extras: [] }, "Integrar loja", "Integrar loja Avelore"), null);
 });
