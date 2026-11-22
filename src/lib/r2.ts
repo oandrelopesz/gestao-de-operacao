@@ -67,6 +67,14 @@ export async function baixarComReserva(modulo: ModuloR2, caminho: string): Promi
   }
 }
 
+/** Baixa só do R2 (módulos sem bucket antigo, como `cursos`: sem reserva no Supabase). */
+export async function baixarR2(modulo: ModuloR2, caminho: string): Promise<Blob> {
+  const { url } = await chamar<{ url: string }>({ acao: "ler", chave: chaveR2(modulo, caminho) });
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`O R2 respondeu ${r.status} ao baixar o arquivo`);
+  return await r.blob();
+}
+
 /** Chave no R2, ou null quando o nome não vale como chave (arquivo antigo, que nunca foi para o R2). */
 function chaveSeValida(modulo: ModuloR2, caminho: string): string | null {
   try {
