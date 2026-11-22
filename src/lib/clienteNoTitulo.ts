@@ -57,15 +57,36 @@ function formasDoNome(nome: string): string[] {
   return [...formas];
 }
 
-/** Ids dos clientes citados no título, na ordem em que aparecem, sem repetir. */
-export function clientesNoTitulo(titulo: string, clientes: ClienteNome[]): string[] {
-  const donos = new Map<string, Set<string>>();
-  for (const c of clientes) {
-    for (const f of formasDoNome(c.nome)) {
-      if (!donos.has(f)) donos.set(f, new Set());
-      donos.get(f)!.add(c.id);
+/**
+ * Começos das palavras próprias do nome, com 4 letras ou mais ("graziela" → "graz", "grazi", "grazie", "graziel"):
+ * o André abrevia ("Editar vídeos Grazi"). Palavra genérica não gera começo, e começo que é palavra genérica não conta.
+ * Medido em 22/11/2026 nas 480 demandas reais (abertas e concluídas): 1 reconhecimento novo, certo, nenhum errado.
+ * ponytail: começo de palavra comum pode puxar cliente (ex.: "fruta" de Frutaria); se acontecer, a palavra vai em GENERICAS.
+ */
+function prefixosDoNome(nome: string): string[] {
+  const saida: string[] = [];
+  for (const w of normalizar(nome).split(" ")) {
+    if (GENERICAS.has(w)) continue;
+    for (let n = 4; n < w.length; n++) {
+      const p = w.slice(0, n);
+      if (!GENERICAS.has(p)) saida.push(p);
     }
   }
+  return saida;
+}
+
+/** Ids dos clientes citados no título, na ordem em que aparecem, sem repetir. */
+export function clientesNoTitulo(titulo: string, clientes: ClienteNome[]): string[] {
+  const juntar = (mapa: Map<string, Set<string>>, forma: string, id: string) => {
+    if (!mapa.has(forma)) mapa.set(forma, new Set());
+    mapa.get(forma)!.add(id);
+  };
+  const donos = new Map<string, Set<string>>();
+  for (const c of clientes) for (const f of formasDoNome(c.nome)) juntar(donos, f, c.id);
+  // Começo de palavra só vale onde não é a forma inteira de nenhum cliente: "Dani" segue sendo a Dani Arruda
+  const prefixos = new Map<string, Set<string>>();
+  for (const c of clientes) for (const p of prefixosDoNome(c.nome)) juntar(prefixos, p, c.id);
+  for (const [p, ids] of prefixos) if (!donos.has(p)) donos.set(p, ids);
   const texto = ` ${normalizar(titulo)} `;
   const achados: { ini: number; fim: number; id: string }[] = [];
   for (const [forma, ids] of donos) {

@@ -54,3 +54,18 @@ test("não reconhece: palavra genérica, nome de dois clientes, pedaço de palav
 test("e-commerce no título não puxa a cliente Virgínia E-commerce", () => {
   assert.deepEqual(reconhece("Terminar integrações e-commerce Avelore"), ["Avelore"]);
 });
+
+test("começo de palavra própria do nome, com 4 letras ou mais: Grazi é a Graziela Matana", () => {
+  const lista = [...CLIENTES, { id: "Graziela Matana", nome: "Graziela Matana" }];
+  assert.deepEqual(clientesNoTitulo("Editar vídeos Grazi", lista), ["Graziela Matana"]);
+  assert.deepEqual(clientesNoTitulo("Reestruturar campanhas Amun", lista), ["Dra Amuny Gobato"]);
+  assert.deepEqual(clientesNoTitulo("Editar vídeos Gra", lista), []); // 3 letras: curto demais
+  assert.deepEqual(clientesNoTitulo("Subir vídeos Guil", lista), []); // começo dos dois Guilhermes: não decide
+});
+
+test("começo de palavra não rouba nome inteiro de outro cliente nem vale para palavra genérica", () => {
+  const lista = [{ id: "Dani Arruda", nome: "Dani Arruda" }, { id: "Daniela Souza", nome: "Daniela Souza" }];
+  assert.deepEqual(clientesNoTitulo("Relatório Dani", lista), ["Dani Arruda"]);
+  assert.deepEqual(clientesNoTitulo("Relatório Danie", lista), ["Daniela Souza"]);
+  assert.deepEqual(clientesNoTitulo("Agendar fisio", [{ id: "F", nome: "Fisioterapia Ativa" }]), []);
+});
