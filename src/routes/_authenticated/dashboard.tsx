@@ -63,8 +63,8 @@ const chaveItem = (c: ConclusaoRow) => `${c.id}:${c.cliente_id ?? ""}`;
 const SEL_TODAS = "todas";
 
 const PERIODOS: { id: PeriodoId; label: string }[] = [
-  { id: "ontem", label: "Ontem" },
   { id: "hoje", label: "Hoje" },
+  { id: "ontem", label: "Ontem" },
   { id: "hoje_ontem", label: "Hoje e ontem" },
   { id: "mes", label: "Este mês" },
   { id: "mes_passado", label: "Mês passado" },
@@ -134,11 +134,20 @@ function DashboardPage() {
   const [ate, setAte] = useState<string>(() => lerStorage(CHAVE_ATE) ?? "");
   const [hoje, setHoje] = useState(() => hojeBrasilia());
   const [conclusoes, setConclusoes] = useState<ConclusaoRow[]>([]);
-  const [clientes, setClientes] = useState<{ id: string; nome: string; agencia: string | null }[]>([]);
+  const [clientes, setClientes] = useState<{ id: string; nome: string; agencia: string | null; status_operacional?: string | null; churn_em?: string | null }[]>([]);
   const [clientesChurn, setClientesChurn] = useState<ClienteChurn[]>([]);
+  const [churnAberto, setChurnAberto] = useState(false);
   const [clientesArquivados, setClientesArquivados] = useState<{ id: string; nome: string; agencia: string | null }[]>([]);
   const { agencias, todasAgencias, meta: metaAgencia } = useAgencias();
   const churn = useMemo(() => churnDoMes(clientesChurn, hoje.slice(0, 7)), [clientesChurn, hoje]);
+  const churnsMes = useMemo(
+    () =>
+      clientesChurn
+        .filter((c) => c.status_operacional === "churn" && !!c.churn_em?.startsWith(hoje.slice(0, 7)))
+        .sort((a, b) => (b.churn_em ?? "").localeCompare(a.churn_em ?? "")),
+    [clientesChurn, hoje],
+  );
+  const idsChurn = useMemo(() => new Set(clientes.filter((c) => c.status_operacional === "churn").map((c) => c.id)), [clientes]);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
   const [selecionado, setSelecionado] = useState<string | null>(null);
@@ -180,13 +189,13 @@ function DashboardPage() {
 
       const { data: cli, error: errCli } = await supabase
         .from("clientes")
-        .select("id, nome, agencia")
+        .select("id, nome, agencia, status_operacional, churn_em")
         .eq("arquivado", false)
         .order("nome");
       if (errCli) throw errCli;
 
       // Todos os clientes (inclusive arquivados e em churn) para o cartão de churn do mês
-      const { data: todos, error: errTodos } = await supabase.from("clientes").select("agencia, status_operacional, churn_em, arquivado");
+      const { data: todos, error: errTodos } = await supabase.from("clientes").select("id, nome, agencia, status_operacional, churn_em, arquivado");
       if (errTodos) throw errTodos;
 
       // Demanda de mais de um cliente conta uma vez para cada cliente (uma entrada por cliente)
@@ -213,7 +222,7 @@ function DashboardPage() {
       if (minha !== seq.current) return;
       setConclusoes(noPeriodo);
       setClientes(ativos);
-      setClientesChurn((todos ?? []).map((t) => ({ agencia: t.agencia ?? "", status_operacional: t.status_operacional ?? "ativo", churn_em: t.churn_em, arquivado: t.arquivado })));
+      setClientesChurn((todos ?? []).map((t) => ({ id: t.id, nome: t.nome, agencia: t.agencia ?? "", status_operacional: t.status_operacional ?? "ativo", churn_em: t.churn_em, arquivado: t.arquivado })));
       setClientesArquivados(arquivados);
       setErro(null);
     } catch (e: any) {
@@ -519,8 +528,45 @@ function DashboardPage() {
           mes={hoje.slice(0, 7)}
           agencias={todasAgencias}
           loading={loading}
+          aberto={churnAberto}
+          onAbrir={() => setChurnAberto((v) => !v)}
         />
       </div>
+
+      {churnAberto && (
+        <Card>
+          <CardHeader className="pb-2 flex flex-row items-start justify-between gap-2">
+            <div>
+              <CardTitle className="text-base">Churns do mês</CardTitle>
+              <CardDescription>
+                {churnsMes.length} cliente{churnsMes.length === 1 ? "" : "s"} marcado{churnsMes.length === 1 ? "" : "s"} como churn em {new Date(`${hoje.slice(0, 7)}-15T12:00:00`).toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}
+              </CardDescription>
+            </div>
+            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setChurnAberto(false)} title="Fechar">
+              <X size={16} />
+            </Button>
+          </CardHeader>
+          <CardContent>
+            {churnsMes.length === 0 ? (
+              <p className="text-sm text-muted-foreground py-4">Nenhum churn neste mês.</p>
+            ) : (
+              <ul className="divide-y">
+                {churnsMes.map((c) => (
+                  <li key={c.id ?? c.nome} className="flex items-center justify-between gap-3 py-2 text-sm">
+                    <span className="inline-flex items-center gap-2 font-medium">
+                      {c.nome ?? "Cliente"}
+                      <Badge variant="outline" className="h-4 px-1.5 text-[10px] border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400">Churn</Badge>
+                    </span>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {metaAgencia(c.agencia)?.label ?? (c.agencia || "Sem agência")} · {formatarData(c.churn_em ?? "")}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {loading ? (
         <div className="grid gap-4 lg:grid-cols-5">
@@ -680,6 +726,9 @@ function DashboardPage() {
                             />
                             {l.nome}
                             {l.chave === "pessoal" && <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">Pessoal</Badge>}
+                            {idsChurn.has(l.chave) && (
+                              <Badge variant="outline" className="h-4 px-1.5 text-[10px] border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400">Churn</Badge>
+                            )}
                             {l.chave.startsWith(PREFIXO_AGENCIA) && (
                               <Building2 size={13} style={{ color: metaAgencia(l.chave.slice(PREFIXO_AGENCIA.length))?.hex }} />
                             )}
@@ -865,17 +914,25 @@ function ChurnCard({
   mes,
   agencias,
   loading,
+  aberto,
+  onAbrir,
 }: {
   churn: { total: LinhaChurn; porAgencia: Record<string, LinhaChurn> };
   mes: string;
   agencias: { id: string; label: string; hex: string; ordem: number }[];
   loading: boolean;
+  aberto: boolean;
+  onAbrir: () => void;
 }) {
   const pct = (l: LinhaChurn) => (l.pct === null ? "—" : formatarPct(l.pct * 100));
   const mesPorExtenso = new Date(`${mes}-15T12:00:00`).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
   const linhas = agencias.filter((a) => (churn.porAgencia[a.id]?.churns ?? 0) > 0).sort((a, b) => a.ordem - b.ordem);
   return (
-    <Card>
+    <Card
+      className={cn("cursor-pointer transition-colors hover:border-primary/40", aberto && "border-primary")}
+      onClick={onAbrir}
+      title="Clique para ver os clientes que deram churn no mês"
+    >
       <CardContent className="p-5">
         <div className="flex items-center justify-between">
           <p className="text-sm text-muted-foreground">Churns do mês</p>

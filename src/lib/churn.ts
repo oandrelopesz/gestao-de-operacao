@@ -1,6 +1,8 @@
 // Churn do mês: quantos clientes foram marcados como churn no mês e quanto isso pesa na base.
 // O mês do churn é o dia em que ele foi marcado (clientes.churn_em, gravado pelo banco), mesmo que o contrato vá até o mês seguinte.
 export type ClienteChurn = {
+  id?: string;
+  nome?: string;
   agencia: string;
   status_operacional: string;
   churn_em: string | null;
