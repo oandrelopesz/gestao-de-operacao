@@ -60,7 +60,7 @@ services:
       PORTA: "8090"
       SUPABASE_URL: "https://uajusldnvzgakffofkhl.supabase.co"
       # Chave pública do app (a mesma do front)
-      SUPABASE_ANON_KEY: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVhanVzbGRudnpnYWtmZm9ma2hsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE0MDcxMTMsImV4cCI6MjEwNjk4MzExM30.iHFXZN_p3_A9MOI9NAVd5CLyi0fYFMw2B7IY5VIRcQ4"
+      SUPABASE_ANON_KEY: "${SUPABASE_ANON_KEY}"  # definir nas variáveis da stack no Portainer antes de redeployar
       SPEACHES_URL: "http://speaches:8000"
       MODELO: "deepdml/faster-whisper-large-v3-turbo-ct2"
       # Whisper do Groq (nuvem) primeiro; se falhar ou bater o limite, o trecho vai ao speaches acima.

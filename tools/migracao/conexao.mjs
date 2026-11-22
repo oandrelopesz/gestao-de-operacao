@@ -12,6 +12,9 @@ export function lerConfig() {
 }
 
 export async function conectar(url = process.env.DB_URL) {
+  // ponytail: sem verificação do certificado (a cadeia do pooler passa por raiz que o Node desta máquina
+  // não reconhece: SELF_SIGNED_CERT_IN_CHAIN). Ceiling: MITM na rede. Upgrade: baixar o CA do Supabase e
+  // usar rejectUnauthorized: true com NODE_EXTRA_CA_CERTS. Só ferramenta de migração, fora do app.
   const ssl = { rejectUnauthorized: false };
   let client;
   if (url) client = new pg.Client({ connectionString: url, ssl: /@(127\.0\.0\.1|localhost)[:/]/.test(url) ? false : ssl });
