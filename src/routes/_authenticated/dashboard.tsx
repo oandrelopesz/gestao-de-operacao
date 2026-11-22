@@ -63,6 +63,11 @@ const chaveItem = (c: ConclusaoRow) => `${c.id}:${c.cliente_id ?? ""}`;
 const SEL_TODAS = "todas";
 
 const PERIODOS: { id: PeriodoId; label: string }[] = [
+  { id: "ontem", label: "Ontem" },
+  { id: "hoje", label: "Hoje" },
+  { id: "hoje_ontem", label: "Hoje e ontem" },
+  { id: "mes", label: "Este mês" },
+  { id: "mes_passado", label: "Mês passado" },
   { id: "7", label: "7 dias" },
   { id: "14", label: "14 dias" },
   { id: "30", label: "30 dias" },

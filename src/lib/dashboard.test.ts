@@ -9,6 +9,17 @@ test("intervaloDoPeriodo com N dias", () => {
   assert.deepEqual(intervaloDoPeriodo("30", "2026-09-23"), { de: "2026-08-25", ate: "2026-09-23" });
 });
 
+test("intervaloDoPeriodo filtros rápidos", () => {
+  assert.deepEqual(intervaloDoPeriodo("hoje", "2026-09-23"), { de: "2026-09-23", ate: "2026-09-23" });
+  assert.deepEqual(intervaloDoPeriodo("ontem", "2026-09-23"), { de: "2026-09-22", ate: "2026-09-22" });
+  assert.deepEqual(intervaloDoPeriodo("hoje_ontem", "2026-09-23"), { de: "2026-09-22", ate: "2026-09-23" });
+  assert.deepEqual(intervaloDoPeriodo("mes", "2026-09-23"), { de: "2026-09-01", ate: "2026-09-23" });
+  assert.deepEqual(intervaloDoPeriodo("mes_passado", "2026-09-23"), { de: "2026-08-01", ate: "2026-08-31" });
+  // Virada de ano e de mês com ontem
+  assert.deepEqual(intervaloDoPeriodo("mes_passado", "2026-01-05"), { de: "2025-12-01", ate: "2025-12-31" });
+  assert.deepEqual(intervaloDoPeriodo("ontem", "2026-03-01"), { de: "2026-02-28", ate: "2026-02-28" });
+});
+
 test("intervaloDoPeriodo tudo", () => {
   assert.deepEqual(intervaloDoPeriodo("tudo", "2026-09-23"), { de: null, ate: null });
 });

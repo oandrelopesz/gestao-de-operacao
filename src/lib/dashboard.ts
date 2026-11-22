@@ -1,4 +1,16 @@
-export type PeriodoId = "7" | "14" | "30" | "60" | "90" | "tudo" | "personalizado";
+export type PeriodoId =
+  | "hoje"
+  | "ontem"
+  | "hoje_ontem"
+  | "mes"
+  | "mes_passado"
+  | "7"
+  | "14"
+  | "30"
+  | "60"
+  | "90"
+  | "tudo"
+  | "personalizado";
 
 const DIA_MS = 24 * 60 * 60 * 1000;
 const utc = (iso: string) => Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));
@@ -14,6 +26,22 @@ export function intervaloDoPeriodo(
 ): { de: string | null; ate: string | null } {
   if (p === "tudo") return { de: null, ate: null };
   if (p === "personalizado") return { de: de ?? null, ate: ate ?? null };
+  if (p === "hoje") return { de: hoje, ate: hoje };
+  if (p === "ontem") {
+    const o = paraIso(utc(hoje) - DIA_MS);
+    return { de: o, ate: o };
+  }
+  if (p === "hoje_ontem") return { de: paraIso(utc(hoje) - DIA_MS), ate: hoje };
+  if (p === "mes") return { de: `${hoje.slice(0, 7)}-01`, ate: hoje };
+  if (p === "mes_passado") {
+    // Dia 0 do mês atual = último dia do mês anterior (Date.UTC cuida de janeiro)
+    const ano = Number(hoje.slice(0, 4));
+    const mes = Number(hoje.slice(5, 7));
+    return {
+      de: paraIso(Date.UTC(ano, mes - 2, 1)),
+      ate: paraIso(Date.UTC(ano, mes - 1, 0)),
+    };
+  }
 
   const n = Number(p);
   const inicio = paraIso(utc(hoje) - (n - 1) * DIA_MS);
