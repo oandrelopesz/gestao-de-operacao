@@ -11,7 +11,8 @@ services:
       PGID: "1000"
       TZ: "America/Sao_Paulo"
       # Abas que ficam abertas: os próprios sites renovam a sessão enquanto estão abertos
-      CHROME_CLI: "https://www.youtube.com/account https://www.instagram.com/accounts/edit/ https://www.facebook.com/settings https://www.tiktok.com/setting"
+      # Sem aba do YouTube de propósito: aba aberta rotaciona a sessão e invalida o cookie exportado (yt-dlp: "cookies are no longer valid"). Só abrir o YouTube para logar de novo e fechar a aba depois.
+      CHROME_CLI: "https://www.instagram.com/accounts/edit/ https://www.facebook.com/settings https://www.tiktok.com/setting"
     volumes:
       - sessoes_perfil:/config
       - type: tmpfs
