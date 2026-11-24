@@ -1,0 +1,100 @@
+# Stack Swarm "sessoes": navegador (Chromium) da VPS com as contas secundárias logadas + exportador
+# que lê o perfil e grava os cookies de cada rede em /cookies (volume sessoes_cookies).
+# Variáveis da stack: SESSOES_AUTH = "usuario:hash-apr1" (Traefik basic auth; senha em %USERPROFILE%\.gestao\sessoes.env) e EVOLUTION_KEY.
+version: "3.8"
+
+services:
+  chromium:
+    image: lscr.io/linuxserver/chromium:latest
+    environment:
+      PUID: "1000"
+      PGID: "1000"
+      TZ: "America/Sao_Paulo"
+      # Abas que ficam abertas: os próprios sites renovam a sessão enquanto estão abertos
+      CHROME_CLI: "https://www.youtube.com/account https://www.instagram.com/accounts/edit/ https://www.facebook.com/settings https://www.tiktok.com/setting"
+    volumes:
+      - sessoes_perfil:/config
+      - type: tmpfs
+        target: /dev/shm
+        tmpfs:
+          size: 1073741824
+    networks:
+      - ALDigitalNet
+    deploy:
+      mode: replicated
+      replicas: 1
+      restart_policy:
+        condition: any
+        delay: 10s
+      resources:
+        limits:
+          cpus: "2"
+          memory: 2G
+      placement:
+        constraints:
+          - node.role == manager
+      labels:
+        - traefik.enable=true
+        - traefik.http.routers.sessoes.rule=Host(`srv1966598.hstgr.cloud`)
+        - traefik.http.routers.sessoes.entrypoints=websecure
+        - traefik.http.routers.sessoes.tls.certresolver=letsencryptresolver
+        - traefik.http.routers.sessoes.service=sessoes
+        - traefik.http.routers.sessoes.middlewares=sessoes-auth
+        - traefik.http.middlewares.sessoes-auth.basicauth.users=${SESSOES_AUTH}
+        - traefik.http.services.sessoes.loadbalancer.server.port=3000
+        - traefik.http.services.sessoes.loadbalancer.passHostHeader=true
+
+  # Lê o perfil do Chromium (só leitura), separa os cookies por rede e grava /cookies/<rede>.txt.
+  # Mesma imagem do worker; o script entra por config do Swarm (sem rebuild da imagem).
+  exportador:
+    image: swipe-worker:latest
+    command: ["node", "src/sessoes/main.js"]
+    # O healthcheck da imagem testa /health do servidor HTTP; o exportador não tem servidor
+    healthcheck:
+      disable: true
+    environment:
+      PERFIL: "/perfil/.config/chromium"
+      SAIDA: "/cookies"
+      INTERVALO_MS: "600000"
+      TZ: "America/Sao_Paulo"
+      # Teste diário real (só redes com link público estável) e alerta no grupo ALERTA DE SALDO
+      TESTES: '{"youtube":"https://www.youtube.com/watch?v=jNQXAC9IVRw","tiktok":"https://www.tiktok.com/@tiktok/video/7106594312292453675"}'
+      LINK: "https://srv1966598.hstgr.cloud"
+      EVOLUTION_URL: "https://evolution.minuanoai.com.br"
+      EVOLUTION_INSTANCE: "André Lopes - API"
+      ALERTA_GRUPO: "120363432041928890@g.us"
+      EVOLUTION_KEY: ${EVOLUTION_KEY}
+    volumes:
+      - sessoes_perfil:/perfil:ro
+      - sessoes_cookies:/cookies
+    configs:
+      - source: sessoes_exportador_v2
+        target: /app/src/sessoes/main.js
+        mode: 0444
+    networks:
+      - ALDigitalNet
+    deploy:
+      mode: replicated
+      replicas: 1
+      restart_policy:
+        condition: any
+        delay: 10s
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 512M
+      placement:
+        constraints:
+          - node.role == manager
+
+volumes:
+  sessoes_perfil:
+  sessoes_cookies:
+
+configs:
+  sessoes_exportador_v2:
+    external: true
+
+networks:
+  ALDigitalNet:
+    external: true

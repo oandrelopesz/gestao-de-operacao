@@ -76,20 +76,8 @@ services:
       TZ: "America/Sao_Paulo"
     volumes:
       - transcritor_dados:/dados/transcritor
-    configs:
-      - source: swipe_cookies_instagram_v2
-        target: /cookies/instagram.txt
-        mode: 0444
-      - source: swipe_cookies_tiktok_v2
-        target: /cookies/tiktok.txt
-        mode: 0444
-      - source: swipe_cookies_facebook
-        target: /cookies/facebook.txt
-        mode: 0444
-      # Conta secundária do YouTube (cookies exportados pelo usuário; renovar quando o YouTube pedir login)
-      - source: swipe_cookies_youtube_v3
-        target: /cookies/youtube.txt
-        mode: 0444
+      # Cookies vêm do serviço `sessoes` (renovados sozinhos)
+      - sessoes_sessoes_cookies:/cookies:ro
     networks:
       - ALDigitalNet
     deploy:
@@ -117,15 +105,7 @@ services:
 volumes:
   transcritor_hf:
   transcritor_dados:
-
-configs:
-  swipe_cookies_instagram_v2:
-    external: true
-  swipe_cookies_tiktok_v2:
-    external: true
-  swipe_cookies_facebook:
-    external: true
-  swipe_cookies_youtube_v3:
+  sessoes_sessoes_cookies:
     external: true
 
 networks:

@@ -22,21 +22,11 @@ services:
       TZ: "America/Sao_Paulo"
     volumes:
       - swipe_tmp:/dados/tmp
+      # Cookies das 4 redes vêm do serviço `sessoes` (stack sessoes); linkedin segue como config (por isso sem :ro)
+      - sessoes_sessoes_cookies:/cookies
     configs:
-      - source: swipe_cookies_instagram
-        target: /cookies/instagram.txt
-        mode: 0444
-      - source: swipe_cookies_tiktok
-        target: /cookies/tiktok.txt
-        mode: 0444
-      - source: swipe_cookies_facebook
-        target: /cookies/facebook.txt
-        mode: 0444
       - source: swipe_cookies_linkedin
         target: /cookies/linkedin.txt
-        mode: 0444
-      - source: swipe_cookies_youtube_v3
-        target: /cookies/youtube.txt
         mode: 0444
     networks:
       - ALDigitalNet
@@ -56,17 +46,11 @@ services:
 
 volumes:
   swipe_tmp:
+  sessoes_sessoes_cookies:
+    external: true
 
 configs:
-  swipe_cookies_instagram:
-    external: true
-  swipe_cookies_tiktok:
-    external: true
-  swipe_cookies_facebook:
-    external: true
   swipe_cookies_linkedin:
-    external: true
-  swipe_cookies_youtube_v3:
     external: true
 
 networks:
