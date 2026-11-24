@@ -18,9 +18,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # O pip no Debian já instala o console script do gallery-dl em /usr/local/bin; o `if` só cobre o
 # caso de ele ir para outro lugar — linkar o caminho nele mesmo criaria um symlink pendurado.
 # Os `test -x` no fim falham o build aqui, em vez de o worker descobrir no primeiro job.
+# Nightly (e não o stable): o YouTube muda o player toda semana e o stable de agosto/2026 já falhava no n-challenge (nov/2026).
 # yt-dlp_linux (build oficial) já traz o curl_cffi: o TikTok exige "impersonation" e o yt-dlp em
 # zipapp, sem essa dependência, falha com "Unexpected response from webpage request".
-RUN curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux -o /usr/local/bin/yt-dlp \
+RUN curl -fsSL https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/yt-dlp_linux -o /usr/local/bin/yt-dlp \
  && chmod a+rx /usr/local/bin/yt-dlp \
  && /usr/local/bin/yt-dlp --list-impersonate-targets | grep -i chrome | grep -vqi unavailable \
  && pip3 install --break-system-packages --no-cache-dir gallery-dl \
@@ -29,7 +30,7 @@ RUN curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_
 
 # YouTube pelo servidor: o yt-dlp resolve os desafios do player com um motor JavaScript (usa o Node
 # da imagem) e pega o "PO token" no bgutil (serviço `bgutil` na rede ALDigitalNet, stack transcritor).
-# Os cookies da conta secundária vêm do config do Swarm swipe_cookies_youtube_v2 (/cookies/youtube.txt).
+# Os cookies vêm do volume sessoes_cookies (/cookies/youtube.txt), mantido pelo navegador da VPS (stack sessoes).
 RUN mkdir -p /etc/yt-dlp/plugins \
  && curl -fsSL https://github.com/Brainicism/bgutil-ytdlp-pot-provider/releases/latest/download/bgutil-ytdlp-pot-provider.zip -o /etc/yt-dlp/plugins/bgutil-ytdlp-pot-provider.zip \
  && printf '%s\n' '--js-runtimes node' '--extractor-args "youtubepot-bgutilhttp:base_url=http://bgutil:4416"' > /etc/yt-dlp.conf \
