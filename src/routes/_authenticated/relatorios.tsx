@@ -17,7 +17,7 @@ import { VisibilidadeDialog } from "@/components/relatorios/VisibilidadeDialog";
 import { agenciaBadgeStyle, useAgencias } from "@/lib/agencias";
 import { REDES } from "@/lib/relatoriosCalculo";
 import {
-  listarClientes, listarContas, listarGerados, listarOcultos, listarSemanas, listarTemplates, listarUso, salvarGerado, salvarSemana, ultimoEnvioGoogle,
+  atualizarContasMeta, listarClientes, listarContas, listarGerados, listarOcultos, listarSemanas, listarTemplates, listarUso, salvarGerado, salvarSemana, ultimoEnvioGoogle,
   type ClienteRel, type ContaRel, type GeradoRel, type SemanaRel, type TemplateRel, type UsoRel,
 } from "@/lib/relatoriosApi";
 import { gerarRelatorio } from "@/lib/relatoriosFormato";
@@ -83,7 +83,7 @@ function RelatoriosPage() {
       toast.error(e instanceof Error ? e.message : "Não foi possível carregar os relatórios.");
     } finally { setCarregou(true); }
   }, []);
-  useEffect(() => { void recarregar(); }, [recarregar]);
+  useEffect(() => { void recarregar().then(() => atualizarContasMeta()).then(() => recarregar()); }, [recarregar]);
 
   const agLabel = useCallback((c: ClienteRel) => meta(c.agencia)?.label ?? c.agencia, [meta]);
   const [compIni, compFim] = comparativo(periodo.ini, periodo.fim, periodo.modo, periodo.custom);
@@ -218,7 +218,7 @@ function RelatoriosPage() {
           <DetalheCliente
             cliente={cli} agencia={agLabel(cli)} contas={contas} templates={templates} uso={uso} semana={semanas[cli.id]} semanaRef={semanaRef}
             periodo={per} gerado={gerados[cli.id]} versaoDados={versaoDados} versaoSemana={versaoSemana}
-            onConfig={() => setDlgConfig(true)}
+            onConfig={() => { setDlgConfig(true); void atualizarContasMeta().then(() => recarregar()); }}
             onImportar={(rede) => { const conta = contas.find((c) => c.cliente_id === cli.id && c.plataforma === rede); if (conta) setImportando({ rede, conta }); }}
             onSalvarSemana={(s) => salvarSemanaDe(cli.id, s)}
           />

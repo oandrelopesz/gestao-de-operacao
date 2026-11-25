@@ -112,3 +112,15 @@ export async function listarGerados(): Promise<Record<string, GeradoRel>> {
   if (error) throw error;
   return Object.fromEntries((data ?? []).map((r: GeradoRel) => [r.cliente_id, r]));
 }
+
+/** Pede à função que releia na Meta as contas que cada token enxerga (contas atribuídas há pouco passam a aparecer). Falha não trava a tela. */
+export async function atualizarContasMeta(): Promise<void> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) return;
+    await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/relatorios-meta`, {
+      method: "POST", headers: { Authorization: `Bearer ${data.session.access_token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ acao: "validar" }),
+    });
+  } catch { /* segue com as contas já gravadas */ }
+}

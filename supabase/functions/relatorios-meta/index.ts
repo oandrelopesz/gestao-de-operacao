@@ -9,8 +9,13 @@ import { type Campanha, type InsightDia, mapearInsights, tiposDeAcao } from "./m
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const API = `https://graph.facebook.com/${Deno.env.get("META_API_VERSION") || "v24.0"}`;
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-key",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
 const json = (status: number, corpo: unknown) =>
-  new Response(JSON.stringify(corpo), { status, headers: { "Content-Type": "application/json; charset=utf-8" } });
+  new Response(JSON.stringify(corpo), { status, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } });
 
 class ErroMeta extends Error {}
 
@@ -41,6 +46,7 @@ async function pegar<T>(token: string, caminho: string, params: Record<string, s
 const dia = (d: Date) => d.toISOString().slice(0, 10);
 
 Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json(405, { ok: false, erro: "use POST" });
   if (!(await acessoLiberado(req))) return json(401, { ok: false, erro: "acesso negado" });
   const corpo = await req.json().catch(() => ({}));
