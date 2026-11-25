@@ -1,11 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { BarChart3, FileBarChart, EyeOff, FileText, ListChecks, Pencil, Plug, Search, Sparkles, Clock, type LucideIcon } from "lucide-react";
+import { BarChart3, FileBarChart, EyeOff, FileText, ListChecks, Pencil, Plug, Plus, Search, Sparkles, Clock, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { DetalheCliente, argsDoCliente, buscarLinhas, quando } from "@/components/relatorios/DetalheCliente";
+import { ConectarContasDialog } from "@/components/relatorios/ConectarContasDialog";
 import { ConfigCliente } from "@/components/relatorios/ConfigCliente";
 import { ImportarCsvDialog } from "@/components/relatorios/ImportarCsvDialog";
 import { Logo } from "@/components/relatorios/Logo";
@@ -60,6 +61,8 @@ function RelatoriosPage() {
   const [dlgVis, setDlgVis] = useState(false);
   const [dlgMet, setDlgMet] = useState(false);
   const [dlgConta, setDlgConta] = useState(false);
+  const [dlgLista, setDlgLista] = useState(false);
+  const [cfgMassa, setCfgMassa] = useState<ClienteRel | null>(null);
   const [importando, setImportando] = useState<{ rede: "meta" | "tiktok"; conta: ContaRel } | null>(null);
   const [versaoDados, setVersaoDados] = useState(0);
   const [versaoSemana, setVersaoSemana] = useState(0);
@@ -192,7 +195,8 @@ function RelatoriosPage() {
             <Search className="pointer-events-none absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input className="pl-8" placeholder="Buscar cliente" aria-label="Buscar cliente" value={busca} onChange={(e) => setBusca(e.target.value)} />
           </div>
-          <Button variant="outline" onClick={() => setDlgConta(true)}><Plug className="mr-1.5 h-4 w-4" />Conectar conta</Button>
+          <Button variant="outline" onClick={() => setDlgConta(true)}><Plus className="mr-1.5 h-4 w-4" />Nova conta</Button>
+          <Button variant="outline" onClick={() => { setDlgLista(true); void atualizarContasMeta().then(() => recarregar()); }}><Plug className="mr-1.5 h-4 w-4" />Conectar conta</Button>
           <Button variant="outline" onClick={() => setDlgMet(true)}><ListChecks className="mr-1.5 h-4 w-4" />Métricas</Button>
           <Button variant="outline" onClick={() => setDlgVis(true)}><EyeOff className="mr-1.5 h-4 w-4" />Ocultar{nOcultos > 0 && <span className="ml-1.5 rounded bg-muted px-1.5 text-xs">{nOcultos}</span>}</Button>
         </div>
@@ -260,6 +264,16 @@ function RelatoriosPage() {
         alvo={alvo} contas={contas} semanas={semanas} semanaRef={semanaRef} agLabel={agLabel} onSalvar={salvarSemanaDe}
       />
       {cli && <ConfigCliente aberto={dlgConfig} onFechar={() => setDlgConfig(false)} cliente={cli} contas={contas} clientes={clientes} onSalvo={recarregar} />}
+      <ConectarContasDialog
+        aberto={dlgLista} onFechar={() => setDlgLista(false)} clientes={visiveis} contas={contas} agencias={agenciasVisiveis} agLabel={agLabel}
+        onEscolher={(c) => { setDlgLista(false); setCfgMassa(c); }}
+      />
+      {cfgMassa && (
+        <ConfigCliente
+          aberto onFechar={() => setCfgMassa(null)} cliente={cfgMassa} contas={contas} clientes={clientes} onSalvo={recarregar}
+          onVoltar={() => { setCfgMassa(null); setDlgLista(true); }}
+        />
+      )}
       <PromptContaDialog aberto={dlgConta} onFechar={() => setDlgConta(false)} />
       <MetricasDialog
         aberto={dlgMet} onFechar={() => setDlgMet(false)} templates={templates} uso={uso} contas={contas} clientes={clientes}

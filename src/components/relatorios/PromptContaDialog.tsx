@@ -38,7 +38,7 @@ export function PromptContaDialog({ aberto, onFechar }: { aberto: boolean; onFec
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Conectar conta nova</DialogTitle>
+          <DialogTitle>Nova conta</DialogTitle>
           <DialogDescription>Informe a conta e o e-mail. Copie o prompt e cole no chat do Claude: ele sobe o script e liga a conta.</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 sm:grid-cols-[1fr_16rem]">

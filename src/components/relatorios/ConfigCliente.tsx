@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, ChevronDown, Plus, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -15,8 +15,10 @@ export const GRUPO_ROTULO: Record<Rede, string> = { meta: "Business Manager", go
 type Ligacao = Partial<Record<Rede, string>>; // plataforma -> id da linha em relatorios_contas
 
 /* Configurações do cliente: cada rede tem um seletor com as contas que o sistema conhece. */
-export function ConfigCliente({ aberto, onFechar, cliente, contas, clientes, onSalvo }: {
+export function ConfigCliente({ aberto, onFechar, cliente, contas, clientes, onSalvo, onVoltar }: {
   aberto: boolean; onFechar: () => void; cliente: ClienteRel; contas: ContaRel[]; clientes: ClienteRel[]; onSalvo: () => Promise<void> | void;
+  /** Só no fluxo "Conectar contas": mostra a setinha que volta para a lista de clientes e mantém a janela aberta ao salvar. */
+  onVoltar?: () => void;
 }) {
   const atual: Ligacao = {};
   for (const c of contas) if (c.cliente_id === cliente.id) atual[c.plataforma] = c.id;
@@ -33,7 +35,7 @@ export function ConfigCliente({ aberto, onFechar, cliente, contas, clientes, onS
         else if (atual[r]) await ligarConta(atual[r]!, null, r);
       }
       await onSalvo();
-      onFechar();
+      if (onVoltar) toast.success("Salvo. Use a setinha para voltar à lista."); else onFechar();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Não foi possível salvar.");
     } finally { setSalvando(false); }
@@ -42,7 +44,13 @@ export function ConfigCliente({ aberto, onFechar, cliente, contas, clientes, onS
   return (
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
       <DialogContent className="max-h-[90vh] max-w-lg overflow-auto">
-        <DialogHeader><DialogTitle>Configurações · {cliente.nome}</DialogTitle><DialogDescription>Escolha a conta de cada plataforma. Fica salvo e vale para sempre.</DialogDescription></DialogHeader>
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            {onVoltar && <button type="button" onClick={onVoltar} aria-label="Voltar para a lista de clientes" title="Voltar para a lista" className="rounded-md border p-1 hover:bg-muted"><ArrowLeft className="h-4 w-4" /></button>}
+            Configurações · {cliente.nome}
+          </DialogTitle>
+          <DialogDescription>Escolha a conta de cada plataforma. Fica salvo e vale para sempre.</DialogDescription>
+        </DialogHeader>
         <div className="space-y-4">
           {REDES.map((r) => (
             <div key={r} className="space-y-1.5">
