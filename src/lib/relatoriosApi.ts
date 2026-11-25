@@ -160,7 +160,7 @@ export async function sincronizarMeta(dias = 28): Promise<{ contas: number; linh
     if (!r.ok || !j.ok) throw new Error(j.erro ?? "Falha ao sincronizar a Meta.");
     return j.resultado as { bm: string; conta?: string; ok: boolean; erro?: string; linhas?: number }[];
   };
-  const { data: bms, error } = await supabase.from("relatorios_meta_bms").select("bm").eq("ativa", true);
+  const { data: bms, error } = await t("relatorios_meta_bms").select("bm").eq("ativa", true);
   if (error) throw new Error(error.message);
   await chamar({ acao: "validar" }).catch(() => []); // contas novas atribuídas na Meta passam a existir
   let contas = 0, linhas = 0; const erros: string[] = [];
