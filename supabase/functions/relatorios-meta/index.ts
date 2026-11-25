@@ -5,7 +5,7 @@
 // POST { acao: "sincronizar", dias?: 1..62, bm?: string, periodos?: [[ini,fim],..] }  grava (e, em `periodos`, alcance do período fechado) campanha x dia das contas ligadas a cliente (padrão 7 dias)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.21.0";
 import { acessoLiberado } from "../_comum/acesso.ts";
-import { type Campanha, type InsightDia, mapearInsights, mapearPeriodo, tiposDeAcao } from "./mapear.ts";
+import { type Campanha, type InsightDia, mapearInsights, mapearPeriodo, tiposDeAcao, valoresDeAcao } from "./mapear.ts";
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const API = `https://graph.facebook.com/${Deno.env.get("META_API_VERSION") || "v24.0"}`;
@@ -26,12 +26,14 @@ async function pegar<T>(token: string, caminho: string, params: Record<string, s
   for (let pag = 0; pag < 40; pag++) {
     const q = new URLSearchParams({ limit: "500", ...params, ...(after ? { after } : {}) });
     let r: Response | undefined;
-    for (let t = 0; t < 3; t++) { // ponytail: 3 tentativas fixas em 429/5xx; backoff por código de limite da Meta só se aparecer
+    let corpo: any = {};
+    for (let t = 0; t < 4; t++) { // ponytail: 4 tentativas fixas; a Meta devolve 400 com código 1/2 (instável) e 4/17/32/613 (limite) além de 429/5xx
       r = await fetch(`${API}/${caminho}?${q}`, { headers: { Authorization: `Bearer ${token}` } });
-      if (r.status !== 429 && r.status < 500) break;
+      corpo = await r.json().catch(() => ({}));
+      const instavel = [1, 2, 4, 17, 32, 613].includes(Number(corpo?.error?.code));
+      if (!instavel && r.status !== 429 && r.status < 500) break;
       await new Promise((ok) => setTimeout(ok, 1500 * (t + 1)));
     }
-    const corpo = await r!.json().catch(() => ({}));
     if (!r!.ok) {
       const e = corpo?.error ?? {};
       throw new ErroMeta(`Meta ${r!.status} código ${e.code ?? "?"}: ${String(e.message ?? "sem detalhe").split(token).join("***")}`);
@@ -107,7 +109,7 @@ Deno.serve(async (req) => {
               periodosGravados++;
             }
             await sb.from("relatorios_contas").update({ ultimo_envio: agora }).eq("id", c.id);
-            resultado.push({ bm, conta: c.conta_nome, ok: true, linhas: rows.length, periodos: periodosGravados, tipos_de_acao: tiposDeAcao(insights) });
+            resultado.push({ bm, conta: c.conta_nome, ok: true, linhas: rows.length, periodos: periodosGravados, tipos_de_acao: tiposDeAcao(insights), ...(corpo.diagnostico ? { valores: valoresDeAcao(insights, /follow|like|instagram/i) } : {}) });
           } catch (e) { resultado.push({ bm, conta: c.conta_nome, ok: false, erro: (e as Error).message }); }
         }
       }

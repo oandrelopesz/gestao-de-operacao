@@ -58,6 +58,13 @@ export function tiposDeAcao(rows: InsightDia[]): Record<string, number> {
   return out;
 }
 
+/** Diagnóstico: valor por tipo, dia e campanha das ações que casam com `re` (conferir o que a Meta chama de seguidor). */
+export function valoresDeAcao(rows: InsightDia[], re: RegExp): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const r of rows) for (const a of r.actions ?? []) if (re.test(a.action_type)) { const k = `${a.action_type}|${r.date_start}|${r.campaign_name}`; out[k] = (out[k] ?? 0) + n(a.value); }
+  return out;
+}
+
 /** Alcance e frequência do período inteiro, por campanha (a Meta calcula sem repetir pessoas; alcance diário somado dá número maior). Nome repetido fica de fora. */
 export function mapearPeriodo(rows: { campaign_name: string; reach?: string; frequency?: string }[]): { campanha: string; m: Record<string, number> }[] {
   const cont = new Map<string, number>();
