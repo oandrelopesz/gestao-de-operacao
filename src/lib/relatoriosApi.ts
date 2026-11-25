@@ -3,7 +3,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { filtroClienteDisponivel } from "@/lib/churn";
 import type { Linha, Rede } from "@/lib/relatoriosCalculo";
-import { addDias, addMeses, diasEntre, hojeSP } from "@/lib/relatoriosPeriodo";
+import { hojeSP, janelasDoSincronizar } from "@/lib/relatoriosPeriodo";
 import type { LinhaImport } from "@/lib/relatoriosCsv";
 
 const t = (nome: string) => supabase.from(nome as any) as any;
@@ -149,11 +149,8 @@ export async function recomendarProximos(relatorio: string, semana: string, pedi
   return { proximos: j.proximos, fechamento: j.fechamento };
 }
 
-/** Do dia 1 do mês passado até ontem (o "Mês passado" fechado sempre cabe), no máximo 62 dias, que é o limite da função. */
-export const diasDoSincronizar = (hoje = hojeSP()) => Math.min(62, diasEntre(addMeses(`${hoje.slice(0, 8)}01`, -1), addDias(hoje, -1)));
-
-/** Botão "Sincronizar": relê as contas da Meta e grava dia a dia de cada conta ligada a cliente, mais o alcance dos `periodos` pedidos (alcance não se soma dia a dia). Uma chamada por BM, para não estourar o tempo da função. */
-export async function sincronizarMeta(periodos: [string, string][] = [], dias = diasDoSincronizar()): Promise<{ contas: number; linhas: number; erros: string[] }> {
+/** Botão "Sincronizar": relê as contas da Meta e grava dia a dia o que a tela mostra (período e comparação) de cada conta ligada a cliente, mais o alcance dos `periodos` (alcance não se soma dia a dia). Uma chamada por BM e janela, para não estourar o tempo da função. */
+export async function sincronizarMeta(periodos: [string, string][]): Promise<{ contas: number; linhas: number; erros: string[] }> {
   const { data: sessao } = await supabase.auth.getSession();
   if (!sessao.session) throw new Error("Sessão expirada. Entre de novo.");
   const chamar = async (corpo: object) => {
@@ -167,15 +164,19 @@ export async function sincronizarMeta(periodos: [string, string][] = [], dias = 
   const { data: bms, error } = await t("relatorios_meta_bms").select("bm").eq("ativa", true);
   if (error) throw new Error(error.message);
   await chamar({ acao: "validar" }).catch(() => []); // contas novas atribuídas na Meta passam a existir
-  let contas = 0, linhas = 0; const erros: string[] = [];
+  const janelas = janelasDoSincronizar(periodos, hojeSP());
+  if (!janelas.length) throw new Error("O período escolhido ainda não terminou (a Meta só fecha até ontem).");
+  const vistas = new Set<string>(); let linhas = 0; const erros: string[] = [];
   for (const { bm } of bms ?? []) {
-    try {
-      for (const r of await chamar({ acao: "sincronizar", dias, bm, periodos })) {
-        if (r.ok && r.conta) { contas++; linhas += r.linhas ?? 0; } else if (!r.ok) erros.push(`${r.conta ?? r.bm}: ${r.erro}`);
-      }
-    } catch (e) { erros.push(`${bm}: ${(e as Error).message}`); }
+    for (const [i, [desde, ate]] of janelas.entries()) {
+      try {
+        for (const r of await chamar({ acao: "sincronizar", desde, ate, bm, periodos: i === 0 ? periodos : [] })) {
+          if (r.ok && r.conta) { vistas.add(`${bm}|${r.conta}`); linhas += r.linhas ?? 0; } else if (!r.ok) erros.push(`${r.conta ?? r.bm}: ${r.erro}`);
+        }
+      } catch (e) { erros.push(`${bm}: ${(e as Error).message}`); }
+    }
   }
-  return { contas, linhas, erros };
+  return { contas: vistas.size, linhas, erros: [...new Set(erros)] };
 }
 
 /** Pede à função que releia na Meta as contas que cada token enxerga (contas atribuídas há pouco passam a aparecer). Falha não trava a tela. */

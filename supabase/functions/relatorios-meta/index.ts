@@ -77,8 +77,12 @@ Deno.serve(async (req) => {
         const periodos: [string, string][] = (Array.isArray(corpo.periodos) ? corpo.periodos : []).slice(0, 4)
           .filter((p: unknown) => Array.isArray(p) && iso.test(p[0]) && iso.test(p[1]) && p[0] < p[1]) as [string, string][];
         const dias = Math.min(62, Math.max(1, Number(corpo.dias) || 7));
-        const ate = new Date(Date.now() - 86400000); // até ontem, como o script do Google
-        const desde = new Date(ate.getTime() - (dias - 1) * 86400000);
+        let ate = new Date(Date.now() - 86400000); // até ontem, como o script do Google
+        let desde = new Date(ate.getTime() - (dias - 1) * 86400000);
+        if (iso.test(corpo.desde) && iso.test(corpo.ate)) { // janela explícita (máx. 62 dias, nunca depois de ontem)
+          const d = new Date(`${corpo.desde}T12:00:00Z`), a = new Date(`${corpo.ate}T12:00:00Z`);
+          if (d <= a && a.getTime() - d.getTime() < 62 * 86400000 && dia(a) <= dia(ate)) { desde = d; ate = a; }
+        }
         const { data: contas, error } = await sb.from("relatorios_contas").select("id,conta_id,conta_nome")
           .eq("plataforma", "meta").eq("grupo", bm).eq("ativa", true).not("cliente_id", "is", null);
         if (error) throw new ErroMeta(error.message);

@@ -39,6 +39,17 @@ export function intervaloAtalho(a: Atalho, hoje: string): [string, string] {
   }
 }
 
+/** Janelas de até 31 dias que cobrem os períodos pedidos sem passar de ontem (a Meta ainda muda o dia de hoje). */
+export function janelasDoSincronizar(periodos: [string, string][], hoje: string): [string, string][] {
+  const ontem = addDias(hoje, -1);
+  const ini = periodos.map((p) => p[0]).sort()[0];
+  const fim = periodos.map((p) => p[1]).sort().reverse()[0];
+  const ate = fim < ontem ? fim : ontem;
+  const out: [string, string][] = [];
+  for (let a = ini; a && a <= ate && out.length < 8; a = addDias(a, 31)) { const b = addDias(a, 30); out.push([a, b < ate ? b : ate]); }
+  return out;
+}
+
 export const MODOS = ["Período anterior equivalente", "Semana anterior", "Mês anterior", "Escolher datas"] as const;
 export type Modo = (typeof MODOS)[number];
 
