@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { BarChart3, FileBarChart, EyeOff, FileText, ListChecks, Pencil, Plug, Plus, Search, Sparkles, Clock, type LucideIcon } from "lucide-react";
+import { BarChart3, FileBarChart, EyeOff, FileText, ListChecks, Pencil, Plug, Plus, RefreshCw, Search, Sparkles, Clock, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -18,7 +18,7 @@ import { VisibilidadeDialog } from "@/components/relatorios/VisibilidadeDialog";
 import { agenciaBadgeStyle, useAgencias } from "@/lib/agencias";
 import { REDES } from "@/lib/relatoriosCalculo";
 import {
-  atualizarContasMeta, listarClientes, listarContas, listarGerados, listarOcultos, listarSemanas, listarTemplates, listarUso, salvarGerado, salvarSemana, ultimoEnvioGoogle,
+  atualizarContasMeta, sincronizarMeta, listarClientes, listarContas, listarGerados, listarOcultos, listarSemanas, listarTemplates, listarUso, salvarGerado, salvarSemana, ultimoEnvioGoogle,
   type ClienteRel, type ContaRel, type GeradoRel, type SemanaRel, type TemplateRel, type UsoRel,
 } from "@/lib/relatoriosApi";
 import { gerarRelatorio } from "@/lib/relatoriosFormato";
@@ -95,6 +95,17 @@ function RelatoriosPage() {
       toast.error(e instanceof Error ? e.message : "Não foi possível carregar os relatórios.");
     } finally { setCarregou(true); }
   }, []);
+  const [sincronizando, setSincronizando] = useState(false);
+  const sincronizar = async () => {
+    setSincronizando(true);
+    try {
+      const r = await sincronizarMeta();
+      await recarregar();
+      if (r.erros.length) toast.error(`Meta: ${r.erros.length} com erro. ${r.erros.join(" | ")}`, { duration: 15000 });
+      else toast.success(`Meta sincronizada: ${r.contas} ${r.contas === 1 ? "conta" : "contas"}, ${r.linhas} linhas.`);
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível sincronizar."); }
+    finally { setSincronizando(false); }
+  };
   useEffect(() => { void recarregar().then(() => atualizarContasMeta()).then(() => recarregar()); }, [recarregar]);
 
   const agLabel = useCallback((c: ClienteRel) => meta(c.agencia)?.label ?? c.agencia, [meta]);
@@ -204,6 +215,7 @@ function RelatoriosPage() {
           </div>
           <Button variant="outline" onClick={() => setDlgConta(true)}><Plus className="mr-1.5 h-4 w-4" />Nova conta</Button>
           <Button variant="outline" onClick={() => { setDlgLista(true); void atualizarContasMeta().then(() => recarregar()); }}><Plug className="mr-1.5 h-4 w-4" />Conectar conta</Button>
+          <Button variant="outline" disabled={sincronizando} onClick={() => void sincronizar()}><RefreshCw className={cn("mr-1.5 h-4 w-4", sincronizando && "animate-spin")} />{sincronizando ? "Sincronizando…" : "Sincronizar"}</Button>
           <Button variant="outline" onClick={() => setDlgMet(true)}><ListChecks className="mr-1.5 h-4 w-4" />Métricas</Button>
           <Button variant="outline" onClick={() => setDlgVis(true)}><EyeOff className="mr-1.5 h-4 w-4" />Ocultar{nOcultos > 0 && <span className="ml-1.5 rounded bg-muted px-1.5 text-xs">{nOcultos}</span>}</Button>
         </div>

@@ -148,6 +148,32 @@ export async function recomendarProximos(relatorio: string, semana: string, pedi
   return { proximos: j.proximos, fechamento: j.fechamento };
 }
 
+/** Botão "Sincronizar": relê as contas da Meta e grava os últimos `dias` de cada conta ligada a cliente. Uma chamada por BM, para não estourar o tempo da função. */
+export async function sincronizarMeta(dias = 28): Promise<{ contas: number; linhas: number; erros: string[] }> {
+  const { data: sessao } = await supabase.auth.getSession();
+  if (!sessao.session) throw new Error("Sessão expirada. Entre de novo.");
+  const chamar = async (corpo: object) => {
+    const r = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/relatorios-meta`, {
+      method: "POST", headers: { Authorization: `Bearer ${sessao.session!.access_token}`, "Content-Type": "application/json" }, body: JSON.stringify(corpo),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.erro ?? "Falha ao sincronizar a Meta.");
+    return j.resultado as { bm: string; conta?: string; ok: boolean; erro?: string; linhas?: number }[];
+  };
+  const { data: bms, error } = await supabase.from("relatorios_meta_bms").select("bm").eq("ativa", true);
+  if (error) throw new Error(error.message);
+  await chamar({ acao: "validar" }).catch(() => []); // contas novas atribuídas na Meta passam a existir
+  let contas = 0, linhas = 0; const erros: string[] = [];
+  for (const { bm } of bms ?? []) {
+    try {
+      for (const r of await chamar({ acao: "sincronizar", dias, bm })) {
+        if (r.ok && r.conta) { contas++; linhas += r.linhas ?? 0; } else if (!r.ok) erros.push(`${r.conta ?? r.bm}: ${r.erro}`);
+      }
+    } catch (e) { erros.push(`${bm}: ${(e as Error).message}`); }
+  }
+  return { contas, linhas, erros };
+}
+
 /** Pede à função que releia na Meta as contas que cada token enxerga (contas atribuídas há pouco passam a aparecer). Falha não trava a tela. */
 export async function atualizarContasMeta(): Promise<void> {
   try {
