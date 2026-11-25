@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { NOME_REDE, REDES, type Rede } from "@/lib/relatoriosCalculo";
 import type { ClienteRel, ContaRel, SemanaRel } from "@/lib/relatoriosApi";
+import { agenciaBadgeStyle, useAgencias } from "@/lib/agencias";
 import { cn } from "@/lib/utils";
 import { Logo } from "./Logo";
 
@@ -102,6 +103,7 @@ export function SemanaDialog({ aberto, onFechar, alvo, contas, semanas, semanaRe
   aberto: boolean; onFechar: () => void; alvo: ClienteRel[]; contas: ContaRel[]; semanas: Record<string, SemanaRel>; semanaRef: string;
   agLabel: (c: ClienteRel) => string; onSalvar: (clienteId: string, s: SemanaRel) => Promise<void>;
 }) {
+  const { meta } = useAgencias();
   const faltam = alvo.filter((c) => !descricaoValida(semanas[c.id], semanaRef)).length;
   return (
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
@@ -111,10 +113,10 @@ export function SemanaDialog({ aberto, onFechar, alvo, contas, semanas, semanaRe
           {alvo.map((c) => {
             const ligadas = REDES.filter((r) => contas.some((x) => x.cliente_id === c.id && x.plataforma === r));
             return (
-              <li key={c.id} className="space-y-3 rounded-lg border p-3">
+              <li key={c.id} className="space-y-3 rounded-lg border p-3" style={{ borderLeft: `4px solid ${meta(c.agencia)?.hex ?? "transparent"}`, backgroundColor: `${meta(c.agencia)?.hex ?? "#000000"}0d` }}>
                 <div className="flex items-center gap-2">
                   <span className="font-medium">{c.nome}</span>
-                  <Badge variant="secondary">{agLabel(c)}</Badge>
+                  <Badge variant="outline" style={agenciaBadgeStyle(meta(c.agencia)?.hex)}>{agLabel(c)}</Badge>
                   <span className="ml-auto flex items-center gap-2">{ligadas.map((r) => <Logo key={r} rede={r} size={18} />)}</span>
                 </div>
                 <CamposSemana id={c.id} semana={semanas[c.id]} semanaRef={semanaRef} ligadas={ligadas} onSalvar={(s) => onSalvar(c.id, s)} />

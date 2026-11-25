@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { BarChart3, FileBarChart, EyeOff, Power, PowerOff, FileText, ListChecks, Pencil, Plug, Search, Sparkles, Clock, type LucideIcon } from "lucide-react";
+import { BarChart3, FileBarChart, EyeOff, FileText, ListChecks, Pencil, Plug, Search, Sparkles, Clock, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { DetalheCliente, argsDoCliente, buscarLinhas, quando } from "@/components/relatorios/DetalheCliente";
 import { ConfigCliente } from "@/components/relatorios/ConfigCliente";
 import { ImportarCsvDialog } from "@/components/relatorios/ImportarCsvDialog";
@@ -13,10 +14,10 @@ import { PromptContaDialog } from "@/components/relatorios/PromptContaDialog";
 import { PeriodoBarra, periodoInicial, type PeriodoEstado } from "@/components/relatorios/PeriodoBarra";
 import { SemanaDialog, descricaoValida } from "@/components/relatorios/SemanaDialog";
 import { VisibilidadeDialog } from "@/components/relatorios/VisibilidadeDialog";
-import { useAgencias } from "@/lib/agencias";
+import { agenciaBadgeStyle, useAgencias } from "@/lib/agencias";
 import { REDES } from "@/lib/relatoriosCalculo";
 import {
-  listarClientes, listarContas, listarGerados, definirOculto, listarOcultos, listarSemanas, listarTemplates, listarUso, salvarGerado, salvarSemana, ultimoEnvioGoogle,
+  listarClientes, listarContas, listarGerados, listarOcultos, listarSemanas, listarTemplates, listarUso, salvarGerado, salvarSemana, ultimoEnvioGoogle,
   type ClienteRel, type ContaRel, type GeradoRel, type SemanaRel, type TemplateRel, type UsoRel,
 } from "@/lib/relatoriosApi";
 import { gerarRelatorio } from "@/lib/relatoriosFormato";
@@ -27,6 +28,7 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/_authenticated/relatorios")({ component: RelatoriosPage });
 
 const SEM_OCULTOS = { clientes: new Set<string>(), agencias: new Set<string>(), desativados: new Set<string>() };
+const nada = new Set<string>();
 
 function RelatoriosPage() {
   const { meta, agencias } = useAgencias();
@@ -53,6 +55,8 @@ function RelatoriosPage() {
   const [versaoDados, setVersaoDados] = useState(0);
   const [versaoSemana, setVersaoSemana] = useState(0);
   const [gerando, setGerando] = useState(false);
+  // Clientes que ficam de fora só da próxima geração (continuam ativos); zera depois de gerar.
+  const [fora, setFora] = useState<Set<string>>(nada);
 
   const recarregar = useCallback(async () => {
     try {
@@ -74,10 +78,11 @@ function RelatoriosPage() {
   const visiveis = useMemo(() => clientes.filter((c) => !ocultos.clientes.has(c.id) && !ocultos.agencias.has(agLabel(c))), [clientes, ocultos, agLabel]);
   const nomesAgencias = agencias.map((a) => a.label);
   const agenciasVisiveis = nomesAgencias.filter((a) => !ocultos.agencias.has(a));
-  const doFiltro = visiveis.filter((c) => agencia === "Todas" || agLabel(c) === agencia);
-  const desativado = (id: string) => ocultos.desativados.has(id);
-  // Desativados ficam no fim da lista, sem entrar no Gerar nem travar os outros.
-  const lista = doFiltro.filter((c) => c.nome.toLowerCase().includes(busca.trim().toLowerCase())).sort((a, b) => Number(desativado(a.id)) - Number(desativado(b.id)));
+  const posAg = (c: ClienteRel) => { const i = nomesAgencias.indexOf(agLabel(c)); return i < 0 ? 999 : i; };
+  // Agência por agência (na ordem configurada), depois por nome.
+  const doFiltro = visiveis.filter((c) => agencia === "Todas" || agLabel(c) === agencia).sort((a, b) => posAg(a) - posAg(b) || a.nome.localeCompare(b.nome));
+  const desativado = (id: string) => fora.has(id);
+  const lista = doFiltro.filter((c) => c.nome.toLowerCase().includes(busca.trim().toLowerCase()));
   const temConta = (id: string) => contas.some((c) => c.cliente_id === id);
   const alvo = doFiltro.filter((c) => temConta(c.id) && !desativado(c.id));
   const faltam = alvo.filter((c) => !descricaoValida(semanas[c.id], semanaRef));
@@ -115,16 +120,14 @@ function RelatoriosPage() {
     setGerando(false);
     if (feitos) toast.success(`${feitos} ${feitos === 1 ? "relatório gerado" : "relatórios gerados"}.`);
     if (erros.length) toast.error(`${erros.length} sem relatório: ${erros.join(" | ")}`, { duration: 15000 });
+    setFora(nada);
     await recarregar();
   };
 
-  const alternarDesativado = async (id: string) => {
-    try { await definirOculto("desativado", id, !desativado(id)); await recarregar(); }
-    catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível alterar."); }
-  };
+  const alternarFora = (id: string) => setFora((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   const estado = (c: ClienteRel): { rotulo: string; cls: string; Icone: LucideIcon } => {
-    if (desativado(c.id)) return { rotulo: "Desativado para relatórios", cls: "text-muted-foreground", Icone: PowerOff };
+    if (desativado(c.id)) return { rotulo: "Fora desta geração", cls: "text-muted-foreground", Icone: Clock };
     if (!temConta(c.id)) return { rotulo: "Sem conta ligada", cls: "text-muted-foreground", Icone: Clock };
     if (!descricaoValida(semanas[c.id], semanaRef)) return { rotulo: "Falta a descrição da semana", cls: "text-amber-600 dark:text-amber-400", Icone: Pencil };
     if (gerados[c.id]) return { rotulo: "Gerado hoje", cls: "text-emerald-600 dark:text-emerald-400", Icone: FileText };
@@ -180,25 +183,23 @@ function RelatoriosPage() {
               const E = estado(c);
               const redes = REDES.filter((r) => contas.some((x) => x.cliente_id === c.id && x.plataforma === r));
               return (
-                <button key={c.id} type="button" onClick={() => setSel(c.id)} className={cn("flex w-full items-center gap-3 px-3 py-3 text-left hover:bg-muted/50", cli?.id === c.id && "bg-muted/60", desativado(c.id) && "opacity-50")}>
-                  <div className="min-w-0 flex-1">
+                <div key={c.id} role="button" tabIndex={0} onClick={() => setSel(c.id)} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) setSel(c.id); }}
+                  style={{ borderLeft: `4px solid ${meta(c.agencia)?.hex ?? "transparent"}`, backgroundColor: `${meta(c.agencia)?.hex ?? "#000000"}10` }}
+                  className={cn("flex w-full cursor-pointer items-center gap-3 px-3 py-3 text-left hover:brightness-110", cli?.id === c.id && "ring-1 ring-inset ring-primary/60")}>
+                  <div className={cn("min-w-0 flex-1", desativado(c.id) && "opacity-50")}>
                     <div className="truncate font-medium">{c.nome}</div>
-                    <div className={cn("flex items-center gap-1 truncate text-xs", E.cls)}><E.Icone className="h-3 w-3 shrink-0" />{E.rotulo}<span className="text-muted-foreground"> · {agLabel(c)}</span></div>
+                    <div className={cn("flex items-center gap-1 truncate text-xs", E.cls)}><E.Icone className="h-3 w-3 shrink-0" />{E.rotulo}<span className="rounded border px-1.5 text-[10px]" style={agenciaBadgeStyle(meta(c.agencia)?.hex)}>{agLabel(c)}</span></div>
                   </div>
-                  <div className="flex w-24 shrink-0 items-center justify-center gap-2.5">{redes.map((r) => <Logo key={r} rede={r} size={22} />)}</div>
-                </button>
+                  <div className={cn("flex w-20 shrink-0 items-center justify-center gap-2", desativado(c.id) && "opacity-50")}>{redes.map((r) => <Logo key={r} rede={r} size={22} />)}</div>
+                  {temConta(c.id) && <Switch checked={!desativado(c.id)} onClick={(e) => e.stopPropagation()} onCheckedChange={() => alternarFora(c.id)} aria-label={`Incluir ${c.nome} nesta geração`} title="Incluir nesta geração" />}
+                </div>
               );
             })}
           </div>
         </div>
 
         {cli ? (
-          <div className="min-w-0 space-y-2">
-            <div className="flex justify-end">
-              <Button variant="outline" size="sm" onClick={() => alternarDesativado(cli.id)}>
-                {desativado(cli.id) ? <><Power className="mr-1.5 h-4 w-4" />Reativar para relatórios</> : <><PowerOff className="mr-1.5 h-4 w-4" />Desativar para relatórios</>}
-              </Button>
-            </div>
+          <div className="min-w-0">
           <DetalheCliente
             cliente={cli} agencia={agLabel(cli)} contas={contas} templates={templates} uso={uso} semana={semanas[cli.id]} semanaRef={semanaRef}
             periodo={per} gerado={gerados[cli.id]} versaoDados={versaoDados} versaoSemana={versaoSemana}
