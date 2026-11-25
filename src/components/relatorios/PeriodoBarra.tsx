@@ -1,4 +1,4 @@
-import { CalendarDays, ChevronRight } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronRight } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { ATALHOS, MODOS, comparativo, dd, hojeSP, intervaloAtalho, type Atalho, type Modo } from "@/lib/relatoriosPeriodo";
 import { cn } from "@/lib/utils";
@@ -41,9 +41,12 @@ export function PeriodoBarra({ valor, onChange, compIni, compFim }: { valor: Per
         </div>
         <div className="space-y-1">
           <Label className="block text-xs" htmlFor="rel-comp">Compara com</Label>
-          <select id="rel-comp" className={cn(campo, "min-w-56 !h-9 !min-h-0 !py-0")} value={modo} onChange={(e) => onChange({ ...valor, modo: e.target.value as Modo })}>
-            {MODOS.map((m) => <option key={m}>{m}</option>)}
-          </select>
+          <div className="relative">
+            <select id="rel-comp" className={cn(campo, "block min-w-64 appearance-none !h-9 !min-h-0 !py-0 !pl-2.5 !pr-9")} value={modo} onChange={(e) => onChange({ ...valor, modo: e.target.value as Modo })}>
+              {MODOS.map((m) => <option key={m}>{m}</option>)}
+            </select>
+            <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          </div>
         </div>
         {modo === "Escolher datas" && (
           <>
