@@ -48,3 +48,13 @@ test("TikTok em inglês e data brasileira", () => {
 test("sem coluna de campanha dá erro claro", () => {
   assert.throws(() => lerCsvRelatorio("Dia,Valor usado\n2026-11-18,1", "meta"), /campanha/);
 });
+
+test("coluna de status marca a campanha desativada; texto ambíguo é ignorado", () => {
+  const csv = "Dia,Nome da campanha,Veiculação da campanha,Valor usado (BRL)\n2026-11-18,A,Active,10\n2026-11-18,B,Inactive,5\n2026-11-18,C,not_delivering,3\n";
+  const r = lerCsvRelatorio(csv, "meta");
+  assert.equal(r.linhas[0].m.desativada, 0);
+  assert.equal(r.linhas[1].m.desativada, 1);
+  assert.equal("desativada" in r.linhas[2].m, false);
+  assert.ok(r.lidas.includes("status"));
+  assert.ok(!r.ignoradas.includes("Veiculação da campanha"));
+});

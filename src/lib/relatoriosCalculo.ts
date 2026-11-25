@@ -25,6 +25,7 @@ export const CHAVES: Record<string, TipoChave> = {
   frequencia: { tipo: "unica" },
   seguidores: { tipo: "unica" },
   orcamento: { tipo: "unica" },
+  desativada: { tipo: "unica" }, // 1 = campanha desativada/pausada hoje (status vem da plataforma, vale o do último dia do período)
 };
 
 /** Uma métrica ou é lida de uma chave (`chave`) ou é razão `num / den * escala`. */

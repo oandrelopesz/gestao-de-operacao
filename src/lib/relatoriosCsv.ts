@@ -36,6 +36,19 @@ export const ALIASES: Record<"meta" | "tiktok", Record<string, string[]>> = {
   },
 };
 
+// Coluna de status da campanha (opcional): marca a campanha como desativada no relatório.
+const STATUS: Record<"meta" | "tiktok", string[]> = {
+  meta: ["veiculacao da campanha", "status da campanha", "status de veiculacao", "veiculacao", "status"],
+  tiktok: ["campaign status", "primary status", "status da campanha", "status"],
+};
+/** 1 = desativada, 0 = ativa, null = texto que não dá para afirmar (ex.: "não veiculando"). */
+export function desativadaDe(s: string): 0 | 1 | null {
+  const t = norm(s);
+  if (/inativ|inactive|paus|paused|desativ|disabled|desligad|arquiv|archiv|delet|exclu|off/.test(t)) return 1;
+  if (/^(ativ|active|enabled|ligad|on$|delivering|em veicula)/.test(t)) return 0;
+  return null;
+}
+
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
 
 export function numero(s: string): number | null {
@@ -70,6 +83,8 @@ export function lerCsvRelatorio(texto: string, rede: "meta" | "tiktok", periodo?
   const iData = achar(mapa.data);
   if (iCamp < 0) throw new Error("Não achei a coluna da campanha no CSV.");
   if (iData < 0 && !periodo) throw new Error("O CSV não tem coluna de dia: informe o período do CSV.");
+  const iStatus = achar(STATUS[rede]);
+  let leuStatus = false;
   const colunas = Object.keys(mapa)
     .filter((k) => k !== "campanha" && k !== "data")
     .map((k) => [k, achar(mapa[k])] as const)
@@ -94,6 +109,8 @@ export function lerCsvRelatorio(texto: string, rede: "meta" | "tiktok", periodo?
       const n = numero(r[i] ?? "");
       if (n !== null) m[k] = n;
     }
+    const st = iStatus >= 0 ? desativadaDe(r[iStatus] ?? "") : null;
+    if (st !== null) { m.desativada = st; leuStatus = true; }
     const id = `${campanha}|${data}|${data_fim}`;
     const antes = porChave.get(id);
     if (!antes) { porChave.set(id, { campanha, data, data_fim, m }); continue; }
@@ -102,7 +119,7 @@ export function lerCsvRelatorio(texto: string, rede: "meta" | "tiktok", periodo?
   const usadas = new Set(colunas.map(([, i]) => i));
   return {
     linhas: [...porChave.values()],
-    lidas: colunas.map(([k]) => k),
-    ignoradas: cab.filter((_, i) => i !== iCamp && i !== iData && !usadas.has(i)),
+    lidas: [...colunas.map(([k]) => k), ...(leuStatus ? ["status"] : [])],
+    ignoradas: cab.filter((_, i) => i !== iCamp && i !== iData && i !== iStatus && !usadas.has(i)),
   };
 }

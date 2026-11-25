@@ -1,6 +1,6 @@
 // supabase/functions/relatorios-ingest/validar.ts
 // ponytail: lista repetida de src/lib/relatoriosCalculo.ts (CHAVES do Google); manter junto.
-const PERMITIDAS = ["investimento", "impressoes", "cliques", "conversoes", "valor_conversao", "parcela_impressoes", "orcamento"];
+const PERMITIDAS = ["investimento", "impressoes", "cliques", "conversoes", "valor_conversao", "parcela_impressoes", "orcamento", "desativada"];
 
 export interface Envio {
   conta_id: string; conta_nome: string; login: string;

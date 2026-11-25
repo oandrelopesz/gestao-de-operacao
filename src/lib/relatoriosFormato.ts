@@ -4,7 +4,7 @@ import {
 } from "./relatoriosCalculo.ts";
 import { dd } from "./relatoriosPeriodo.ts";
 
-export interface CampanhaRel { nome: string; atual: Base; anterior: Base | null }
+export interface CampanhaRel { nome: string; atual: Base; anterior: Base | null; desativada?: boolean }
 export interface PlataformaRel { rede: Rede; metricas: string[]; campanhas: CampanhaRel[] }
 export interface EntradaRelatorio {
   cliente: string; ini: string; fim: string; compIni: string; compFim: string;
@@ -65,7 +65,7 @@ export function gerarRelatorio(e: EntradaRelatorio): string {
   for (const p of e.plataformas) {
     out.push(`${ICONE[p.rede]} ${NOME_REDE[p.rede].toUpperCase()}`, "");
     for (const c of p.campanhas) {
-      out.push(`🔹 ${c.nome}`);
+      out.push(`🔹 ${c.nome}${c.desativada ? " ⏸️ (desativada)" : ""}`);
       for (const m of p.metricas) out.push(linhaMetrica(p.rede, m, c.atual, c.anterior));
       out.push("");
     }
@@ -92,6 +92,8 @@ export function gerarRelatorio(e: EntradaRelatorio): string {
 
   const contexto = bullets(e.semana);
   if (contexto.length) out.push("", "🗒️ Contexto da semana", ...contexto);
+  // Regra do André: os próximos passos nunca sugerem criativo novo nem mais verba para campanha desativada.
+  // Hoje o texto vem só do que ele escreve; quando houver IA, o prompt precisa carregar esta regra.
   const acoes = e.acoes.map((a) => a.trim()).filter(Boolean).map((a) => `- ${a}`);
   if (acoes.length) out.push("", "🧭 Recomendações e Próximos Passos", ...acoes);
   return out.join("\n");

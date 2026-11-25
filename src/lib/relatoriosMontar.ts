@@ -19,6 +19,8 @@ export function montarEntrada(a: ArgsMontar): EntradaRelatorio | { erro: string 
     let atuais: Record<string, Base> = {};
     for (const n of nomes) {
       const b = agregar(p.linhas.filter((l) => l.campanha === n), a.ini, a.fim);
+      // campanha desativada só entra se teve gasto ou impressão no período
+      if (b.desativada === 1 && !(b.investimento! > 0) && !(b.impressoes! > 0)) continue;
       if (Object.keys(b).length) atuais[n] = b;
     }
     if (!Object.keys(atuais).length) return { erro: `${a.cliente.nome}: ${NOME_REDE[p.rede]} sem dados entre ${dd(a.ini)} e ${dd(a.fim)}.` };
@@ -28,7 +30,7 @@ export function montarEntrada(a: ArgsMontar): EntradaRelatorio | { erro: string 
     if (ajuste) atuais = aplicarAjuste(atuais, RESULTADO[p.rede], ajuste.valor);
     const campanhas: CampanhaRel[] = Object.entries(atuais).map(([nome, atual]) => {
       const ant = agregar(p.linhas.filter((l) => l.campanha === nome), a.compIni, a.compFim);
-      return { nome, atual, anterior: Object.keys(ant).length ? ant : null };
+      return { nome, atual, anterior: Object.keys(ant).length ? ant : null, desativada: atual.desativada === 1 };
     });
     plataformas.push({ rede: p.rede, metricas: p.metricas, campanhas });
   }

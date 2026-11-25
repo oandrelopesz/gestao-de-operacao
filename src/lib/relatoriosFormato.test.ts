@@ -77,3 +77,15 @@ test("plural e métrica desconhecida do template", () => {
   assert.match(texto, /Métrica que não existe: sem dado/);
   assert.match(texto, /- 1 resultado no período, com custo por resultado de R\$ 10,00/);
 });
+
+test("campanha desativada leva o emoji e o aviso ao lado do nome; as ativas não", () => {
+  const texto = gerarRelatorio({
+    ...base, semana: "", acoes: [],
+    plataformas: [{ rede: "meta", metricas: ["Investimento"], campanhas: [
+      { nome: "Ativa", atual: { investimento: 10 }, anterior: null },
+      { nome: "Antiga", atual: { investimento: 5 }, anterior: null, desativada: true },
+    ] }],
+  });
+  assert.match(texto, /🔹 Ativa\nInvestimento/);
+  assert.match(texto, /🔹 Antiga ⏸️ \(desativada\)\nInvestimento/);
+});

@@ -42,3 +42,16 @@ test("sem template ou sem dados no período volta erro legível", () => {
   const vazio = montarEntrada({ cliente: { nome: "Fulano" }, ...periodo, semana, plataformas: [{ rede: "meta", metricas: ["Investimento"], linhas: [dia("A", "2026-10-01", { investimento: 1 })] }] });
   assert.deepEqual(vazio, { erro: "Fulano: Meta Ads sem dados entre 18/11 e 19/11." });
 });
+
+test("campanha desativada com dados entra marcada; desativada sem gasto no período fica de fora", () => {
+  const r = montarEntrada({
+    cliente: { nome: "C" }, ...periodo, semana,
+    plataformas: [{ rede: "google", metricas: ["Investimento"], linhas: [
+      dia("Ativa", "2026-11-18", { investimento: 50, desativada: 0 }),
+      dia("Pausada", "2026-11-18", { investimento: 30, desativada: 1 }),
+      dia("Pausada sem gasto", "2026-11-18", { investimento: 0, impressoes: 0, desativada: 1 }),
+    ] }],
+  });
+  if ("erro" in r) throw new Error(r.erro);
+  assert.deepEqual(r.plataformas[0].campanhas.map((c) => [c.nome, c.desativada]), [["Ativa", false], ["Pausada", true]]);
+});

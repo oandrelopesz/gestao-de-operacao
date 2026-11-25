@@ -15,7 +15,7 @@ function main() {
 
   var gaql =
     "SELECT campaign.name, segments.date, metrics.cost_micros, metrics.impressions, metrics.clicks, " +
-    "metrics.conversions, metrics.conversions_value, metrics.search_impression_share, campaign_budget.amount_micros " +
+    "metrics.conversions, metrics.conversions_value, metrics.search_impression_share, campaign_budget.amount_micros, campaign.status " +
     "FROM campaign WHERE segments.date BETWEEN '" + fmt(ini) + "' AND '" + fmt(fim) + "' AND campaign.status != 'REMOVED'";
 
   var linhas = [];
@@ -28,7 +28,8 @@ function main() {
       cliques: Number(r.metrics.clicks),
       conversoes: Number(r.metrics.conversions),
       valor_conversao: Number(r.metrics.conversionsValue),
-      orcamento: Number(r.campaignBudget.amountMicros) / 1e6
+      orcamento: Number(r.campaignBudget.amountMicros) / 1e6,
+      desativada: String(r.campaign.status) === "ENABLED" ? 0 : 1 // pausada ou sem status legível conta como desativada
     };
     var p = r.metrics.searchImpressionShare;       // 0..1; vem texto ("< 10%") quando é muito baixo
     if (typeof p === "number" && isFinite(p)) m.parcela_impressoes = p * 100;

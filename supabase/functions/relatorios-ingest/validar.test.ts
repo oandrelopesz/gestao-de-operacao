@@ -21,3 +21,6 @@ test("limite de linhas e corpo que não é objeto", () => {
   assert.equal(validarEnvio({ ...ok, linhas: Array(5001).fill(ok.linhas[0]) }).ok, false);
   assert.equal(validarEnvio(null).ok, false);
 });
+test("aceita a marca de campanha desativada", () => {
+  assert.equal(validarEnvio({ ...ok, linhas: [{ campanha: "C", data: "2026-11-20", m: { investimento: 1, desativada: 1 } }] }).ok, true);
+});
