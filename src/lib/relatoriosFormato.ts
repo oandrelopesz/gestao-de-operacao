@@ -8,7 +8,7 @@ export interface CampanhaRel { nome: string; atual: Base; anterior: Base | null;
 export interface PlataformaRel { rede: Rede; metricas: string[]; campanhas: CampanhaRel[] }
 export interface EntradaRelatorio {
   cliente: string; ini: string; fim: string; compIni: string; compFim: string;
-  plataformas: PlataformaRel[]; semana: string; acoes: string[];
+  plataformas: PlataformaRel[]; semana: string; acoes: string[]; recomendacoes?: string[]; fechamento?: string;
 }
 
 const ICONE: Record<Rede, string> = { google: "🟢", meta: "🔵", tiktok: "⚫" };
@@ -94,7 +94,9 @@ export function gerarRelatorio(e: EntradaRelatorio): string {
   if (contexto.length) out.push("", "🗒️ Contexto da semana", ...contexto);
   // Regra do André: os próximos passos nunca sugerem criativo novo nem mais verba para campanha desativada.
   // Hoje o texto vem só do que ele escreve; quando houver IA, o prompt precisa carregar esta regra.
-  const acoes = e.acoes.map((a) => a.trim()).filter(Boolean).map((a) => `- ${a}`);
+  // Recomendações aprovadas da IA substituem as ações digitadas (ela já as incorporou).
+  const acoes = (e.recomendacoes?.length ? e.recomendacoes : e.acoes).map((a) => a.trim()).filter(Boolean).map((a) => `- ${a}`);
   if (acoes.length) out.push("", "🧭 Recomendações e Próximos Passos", ...acoes);
+  if (acoes.length && e.fechamento?.trim()) out.push("", e.fechamento.trim());
   return out.join("\n");
 }

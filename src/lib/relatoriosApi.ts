@@ -12,7 +12,7 @@ export interface ClienteRel { id: string; nome: string; agencia: string }
 export interface ContaRel { id: string; cliente_id: string | null; plataforma: Rede; conta_id: string; conta_nome: string; grupo: string | null; ultimo_envio: string | null }
 export interface TemplateRel { id: string; plataforma: Rede; nome: string; metricas: string[] }
 export type UsoRel = Record<string, Partial<Record<Rede, string>>>;
-export interface SemanaRel { semana: string; descricao: string; acoes: string[]; ajustes: { rede: Rede; valor: number }[] }
+export interface SemanaRel { semana: string; descricao: string; acoes: string[]; ajustes: { rede: Rede; valor: number }[]; recomendacoes?: string[]; fechamento?: string }
 export interface GeradoRel { cliente_id: string; texto: string; ini: string; fim: string; plataformas: Rede[]; criado_em: string }
 
 export async function listarClientes(): Promise<ClienteRel[]> {
@@ -69,12 +69,12 @@ export async function aplicarTemplate(templateId: string, plataforma: Rede, marc
 }
 
 export async function listarSemanas(): Promise<Record<string, SemanaRel>> {
-  const { data, error } = await t("relatorios_semana").select("cliente_id, semana, descricao, acoes, ajustes");
+  const { data, error } = await t("relatorios_semana").select("cliente_id, semana, descricao, acoes, ajustes, recomendacoes, fechamento");
   if (error) throw error;
-  return Object.fromEntries((data ?? []).map((r: any) => [r.cliente_id, { semana: r.semana, descricao: r.descricao, acoes: r.acoes, ajustes: r.ajustes }]));
+  return Object.fromEntries((data ?? []).map((r: any) => [r.cliente_id, { semana: r.semana, descricao: r.descricao, acoes: r.acoes, ajustes: r.ajustes, recomendacoes: r.recomendacoes ?? [], fechamento: r.fechamento ?? "" }]));
 }
 export async function salvarSemana(clienteId: string, s: SemanaRel): Promise<void> {
-  ok(await t("relatorios_semana").upsert({ cliente_id: clienteId, semana: s.semana, descricao: s.descricao, acoes: s.acoes, ajustes: s.ajustes, atualizado_em: new Date().toISOString() }, { onConflict: "cliente_id" }));
+  ok(await t("relatorios_semana").upsert({ cliente_id: clienteId, semana: s.semana, descricao: s.descricao, acoes: s.acoes, ajustes: s.ajustes, recomendacoes: s.recomendacoes ?? [], fechamento: s.fechamento ?? "", atualizado_em: new Date().toISOString() }, { onConflict: "cliente_id" }));
 }
 
 export async function listarOcultos(): Promise<{ clientes: Set<string>; agencias: Set<string>; desativados: Set<string> }> {
@@ -124,6 +124,28 @@ export async function melhorarTexto(texto: string): Promise<string> {
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.ok) throw new Error(j.erro ?? "Não foi possível melhorar o texto.");
   return j.texto as string;
+}
+
+async function chamarFuncao(nome: string, corpo: BodyInit, tipo: string, falha: string): Promise<any> {
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) throw new Error("Sessão expirada. Entre de novo.");
+  const r = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/${nome}`, {
+    method: "POST", headers: { Authorization: `Bearer ${data.session.access_token}`, "Content-Type": tipo }, body: corpo,
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.ok) throw new Error(j.erro ?? falha);
+  return j;
+}
+
+/** Ditado: manda o áudio gravado e recebe o texto (com pontuação e os termos do nicho). */
+export async function transcreverAudio(audio: Blob): Promise<string> {
+  return (await chamarFuncao("relatorios-voz", audio, audio.type || "audio/webm", "Não foi possível transcrever o áudio.")).texto as string;
+}
+
+/** Recomendações e Próximos Passos + frase final, cruzando métricas, semana e pedidos. A função recusa se a IA inventar número. */
+export async function recomendarProximos(relatorio: string, semana: string, pedidos: string[]): Promise<{ proximos: string[]; fechamento: string }> {
+  const j = await chamarFuncao("relatorios-ia", JSON.stringify({ modo: "recomendar", relatorio, semana, pedidos }), "application/json", "Não foi possível gerar as recomendações.");
+  return { proximos: j.proximos, fechamento: j.fechamento };
 }
 
 /** Pede à função que releia na Meta as contas que cada token enxerga (contas atribuídas há pouco passam a aparecer). Falha não trava a tela. */

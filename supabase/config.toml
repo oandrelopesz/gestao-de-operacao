@@ -30,3 +30,6 @@ verify_jwt = false
 
 [functions.relatorios-ia]
 verify_jwt = false
+
+[functions.relatorios-voz]
+verify_jwt = false

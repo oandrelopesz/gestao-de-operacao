@@ -8,7 +8,7 @@ export interface ArgsMontar {
   cliente: { nome: string };
   ini: string; fim: string; compIni: string; compFim: string;
   plataformas: { rede: Rede; metricas: string[] | null; linhas: (Linha & { campanha: string })[] }[];
-  semana: { descricao: string; acoes: string[]; ajustes: { rede: Rede; valor: number }[] };
+  semana: { descricao: string; acoes: string[]; ajustes: { rede: Rede; valor: number }[]; recomendacoes?: string[]; fechamento?: string };
 }
 
 export function montarEntrada(a: ArgsMontar): EntradaRelatorio | { erro: string } {
@@ -40,5 +40,5 @@ export function montarEntrada(a: ArgsMontar): EntradaRelatorio | { erro: string 
     plataformas.push({ rede: p.rede, metricas: p.metricas, campanhas });
   }
   if (!plataformas.length) return { erro: semDados ?? `${a.cliente.nome}: sem plataformas.` };
-  return { cliente: a.cliente.nome, ini: a.ini, fim: a.fim, compIni: a.compIni, compFim: a.compFim, plataformas, semana: a.semana.descricao, acoes: a.semana.acoes };
+  return { cliente: a.cliente.nome, ini: a.ini, fim: a.fim, compIni: a.compIni, compFim: a.compFim, plataformas, semana: a.semana.descricao, acoes: a.semana.acoes, recomendacoes: a.semana.recomendacoes, fechamento: a.semana.fechamento };
 }

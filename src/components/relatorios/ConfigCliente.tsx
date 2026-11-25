@@ -89,10 +89,11 @@ function SeletorConta({ rede, valor, contas, clienteId, clientes, onMudar }: {
           <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
+      {/* O Dialog trava a roda do mouse fora do conteúdo dele; o popover é portado para fora, então a roda precisa ser liberada aqui. */}
+      <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start" onWheel={(e) => e.stopPropagation()} onTouchMove={(e) => e.stopPropagation()}>
         <Command>
           <CommandInput placeholder="Buscar por nome, ID ou grupo" />
-          <CommandList>
+          <CommandList className="max-h-72 overflow-y-auto overscroll-contain">
             <CommandEmpty>Nenhuma conta encontrada.</CommandEmpty>
             {valor && <CommandGroup><CommandItem value="remover ligacao desligar" onSelect={() => { onMudar(undefined); setAberto(false); }}><X className="mr-2 h-4 w-4" />Desligar esta conta</CommandItem></CommandGroup>}
             {grupos.map((g) => (

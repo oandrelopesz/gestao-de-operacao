@@ -89,3 +89,11 @@ test("campanha desativada leva o emoji e o aviso ao lado do nome; as ativas não
   assert.match(texto, /🔹 Ativa\nInvestimento/);
   assert.match(texto, /🔹 Antiga ⏸️ \(desativada\)\nInvestimento/);
 });
+
+test("recomendações da IA substituem as ações digitadas e a frase final fecha o relatório", () => {
+  const plataformas = [{ rede: "google" as const, metricas: ["Investimento"], campanhas: [{ nome: "C", atual: { investimento: 10 }, anterior: null }] }];
+  const com = gerarRelatorio({ ...base, plataformas, recomendacoes: ["Acompanhar as conversas"], fechamento: "Semana firme!" });
+  assert.match(com, /🧭 Recomendações e Próximos Passos\n- Acompanhar as conversas\n\nSemana firme!$/);
+  assert.doesNotMatch(com, /Repor saldo do Google/);
+  assert.doesNotMatch(gerarRelatorio({ ...base, plataformas, acoes: [], fechamento: "Sozinha" }), /Sozinha/); // sem tópicos, sem frase
+});

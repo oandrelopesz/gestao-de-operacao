@@ -12,6 +12,7 @@ import { melhorarTexto, type ClienteRel, type ContaRel, type SemanaRel } from "@
 import { agenciaBadgeStyle, useAgencias } from "@/lib/agencias";
 import { cn } from "@/lib/utils";
 import { Logo } from "./Logo";
+import { Microfone } from "./Microfone";
 
 const campo = "h-9 rounded-md border border-input bg-background px-2.5 text-sm";
 const rotuloAjuste = (r: Rede) => `${r === "google" ? "Conversões" : "Resultado"} (${NOME_REDE[r].replace(" Ads", "")})`;
@@ -52,7 +53,7 @@ export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, mostrar
     // Há uma linha por cliente no banco: sair do campo sem mudar nada, olhando outro período, apagaria a semana salva.
     const salvo = { descricao: atual?.descricao ?? "", acoes: atual?.acoes ?? [], ajustes: (atual?.ajustes ?? []).map((x) => ({ rede: x.rede, valor: x.valor })) };
     if (JSON.stringify(novo) === JSON.stringify(salvo)) return;
-    await onSalvar({ semana: semanaRef, ...novo });
+    await onSalvar({ semana: semanaRef, ...novo, recomendacoes: atual?.recomendacoes ?? [], fechamento: atual?.fechamento ?? "" });
   };
 
   return (
@@ -64,10 +65,13 @@ export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, mostrar
             <Wand2 className="mr-1.5 h-4 w-4" />{melhorando ? "Melhorando..." : "Melhorar com IA"}
           </Button>
         </div>
-        <Textarea
-          id={`sem-${id}`} rows={4} value={descricao} onChange={(e) => setDescricao(e.target.value)} onBlur={() => salvar()}
-          placeholder="Ex.: saldo reposto na terça, campanha voltou a rodar a semana inteira. Considerar 6 conversões no Google."
-        />
+        <div className="relative">
+          <Textarea
+            id={`sem-${id}`} rows={4} value={descricao} onChange={(e) => setDescricao(e.target.value)} onBlur={() => salvar()} className="pb-11"
+            placeholder="Ex.: saldo reposto na terça, campanha voltou a rodar a semana inteira. Considerar 6 conversões no Google."
+          />
+          <Microfone className="absolute bottom-2 right-2" onTexto={(t) => { const novo = descricao.trim() ? `${descricao.trimEnd()}\n${t}` : t; setDescricao(novo); void salvar(novo); }} />
+        </div>
         {sugestao !== null && (
           <div className="space-y-2 rounded-md border border-primary/40 bg-primary/5 p-2.5">
             <p className="text-xs font-medium text-muted-foreground">Sugestão da IA</p>

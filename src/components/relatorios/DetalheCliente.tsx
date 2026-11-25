@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, CheckCircle2, Copy, ListChecks, Settings, Upload } from "lucide-react";
+import { Check, CheckCircle2, Copy, ListChecks, Settings, Upload, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { METRICAS, NOME_REDE, REDES, calcular, formatar, textoVariacao, variacao, type Linha, type Rede } from "@/lib/relatoriosCalculo";
-import { linhasDaConta, type ClienteRel, type ContaRel, type GeradoRel, type SemanaRel, type TemplateRel, type UsoRel } from "@/lib/relatoriosApi";
+import { linhasDaConta, recomendarProximos, type ClienteRel, type ContaRel, type GeradoRel, type SemanaRel, type TemplateRel, type UsoRel } from "@/lib/relatoriosApi";
 import { gerarRelatorio } from "@/lib/relatoriosFormato";
 import { montarEntrada, type ArgsMontar } from "@/lib/relatoriosMontar";
 import { dd } from "@/lib/relatoriosPeriodo";
@@ -31,7 +31,7 @@ export function argsDoCliente(a: {
       const tpl = a.templates.find((t) => t.id === a.uso[a.cliente.id]?.[rede]);
       return [{ rede, metricas: tpl?.metricas ?? null, linhas: a.linhas[conta.id] ?? [] }];
     }),
-    semana: { descricao: s?.descricao ?? "", acoes: s?.acoes ?? [], ajustes: s?.ajustes ?? [] },
+    semana: { descricao: s?.descricao ?? "", acoes: s?.acoes ?? [], ajustes: s?.ajustes ?? [], recomendacoes: s?.recomendacoes, fechamento: s?.fechamento },
   };
 }
 
@@ -90,6 +90,29 @@ export function DetalheCliente({ cliente, agencia, contas, templates, uso, seman
     finally { setSalvando(false); }
   };
 
+  // Recomendações e frase final por IA: cruzam o relatório (sem o fecho), o texto da semana e as ações pedidas.
+  const [sugRec, setSugRec] = useState<{ proximos: string[]; fechamento: string } | null>(null);
+  const [pensando, setPensando] = useState(false);
+  useEffect(() => { setSugRec(null); }, [cliente.id, ini, fim]);
+  const semanaAtual: SemanaRel = semana && semana.semana === semanaRef ? semana : { semana: semanaRef, descricao: "", acoes: [], ajustes: [] };
+  const temRec = !!semanaAtual.recomendacoes?.length;
+  const gerarRec = async () => {
+    if ("erro" in entrada) return;
+    setPensando(true);
+    try {
+      const base = gerarRelatorio({ ...entrada, acoes: [], recomendacoes: undefined, fechamento: undefined });
+      setSugRec(await recomendarProximos(base, semanaAtual.descricao, semanaAtual.acoes));
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível gerar as recomendações."); }
+    finally { setPensando(false); }
+  };
+  const guardarRec = async (r: { proximos: string[]; fechamento: string } | null) => {
+    try {
+      await onSalvarSemana({ ...semanaAtual, recomendacoes: r?.proximos ?? [], fechamento: r?.fechamento ?? "" });
+      setSugRec(null);
+      toast.success(r ? "Recomendações salvas." : "Recomendações removidas.", { description: doGerado ? "Gere o relatório de novo para elas entrarem no texto já gerado." : undefined });
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível salvar."); }
+  };
+
   const copiar = async () => {
     if (!texto) return;
     try { await navigator.clipboard.writeText(texto); }
@@ -137,8 +160,28 @@ export function DetalheCliente({ cliente, agencia, contas, templates, uso, seman
             <button key={a} type="button" onClick={() => setAba(a)} className={cn("rounded-md px-3 py-1 text-sm", aba === a ? "bg-primary/10 font-medium" : "text-muted-foreground hover:bg-muted")}>{a === "previa" ? "Prévia do relatório" : "Métricas do período"}</button>
           ))}
           {doGerado && <span className="text-xs text-muted-foreground">Mostrando o relatório gerado</span>}
-          <Button size="sm" variant="outline" className="ml-auto" disabled={!texto || carregando} onClick={copiar}>{copiado ? <><Check className="mr-1.5 h-4 w-4 text-emerald-500" />Copiado</> : <><Copy className="mr-1.5 h-4 w-4" />Copiar para WhatsApp</>}</Button>
+          {minhas.length > 0 && !carregando && !("erro" in entrada) && (
+            <Button size="sm" variant="outline" className="ml-auto" disabled={pensando} onClick={gerarRec}>
+              <Wand2 className="mr-1.5 h-4 w-4" />{pensando ? "Pensando..." : temRec ? "Refazer recomendações com IA" : "Recomendações com IA"}
+            </Button>
+          )}
+          <Button size="sm" variant="outline" className={cn(!(minhas.length > 0 && !carregando && !("erro" in entrada)) && "ml-auto")} disabled={!texto || carregando} onClick={copiar}>{copiado ? <><Check className="mr-1.5 h-4 w-4 text-emerald-500" />Copiado</> : <><Copy className="mr-1.5 h-4 w-4" />Copiar para WhatsApp</>}</Button>
         </div>
+        {sugRec && (
+          <div className="m-3 space-y-2 rounded-md border border-primary/40 bg-primary/5 p-2.5">
+            <p className="text-xs font-medium text-muted-foreground">Sugestão da IA: Recomendações e Próximos Passos</p>
+            <ul className="space-y-1 text-sm">{sugRec.proximos.map((p, i) => <li key={i}>- {p}</li>)}</ul>
+            <p className="text-sm">{sugRec.fechamento}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" size="sm" onClick={() => guardarRec(sugRec)}>Aprovar mudança</Button>
+              <Button type="button" size="sm" variant="outline" disabled={pensando} onClick={gerarRec}>Gerar outra</Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setSugRec(null)}>Descartar</Button>
+            </div>
+          </div>
+        )}
+        {temRec && !sugRec && (
+          <p className="px-3 pt-2 text-xs text-muted-foreground">Recomendações da IA em uso no relatório. <button type="button" className="underline" onClick={() => guardarRec(null)}>Remover e voltar às ações digitadas</button></p>
+        )}
         {minhas.length === 0 ? (
           <p className="p-4 text-sm text-muted-foreground">Ligue uma conta para ver a prévia.</p>
         ) : carregando ? (
