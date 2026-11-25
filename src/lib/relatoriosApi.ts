@@ -1,6 +1,7 @@
 // src/lib/relatoriosApi.ts
 // Acesso ao banco da aba Relatórios. Tabelas novas ainda fora dos tipos gerados do Supabase: `as any` no from(), como em taxasGuardadas.ts.
 import { supabase } from "@/integrations/supabase/client";
+import { filtroClienteDisponivel } from "@/lib/churn";
 import type { Linha, Rede } from "@/lib/relatoriosCalculo";
 import type { LinhaImport } from "@/lib/relatoriosCsv";
 
@@ -15,7 +16,7 @@ export interface SemanaRel { semana: string; descricao: string; acoes: string[];
 export interface GeradoRel { cliente_id: string; texto: string; ini: string; fim: string; plataformas: Rede[]; criado_em: string }
 
 export async function listarClientes(): Promise<ClienteRel[]> {
-  const { data, error } = await supabase.from("clientes").select("id, nome, agencia").eq("arquivado", false).order("nome");
+  const { data, error } = await supabase.from("clientes").select("id, nome, agencia").eq("arquivado", false).or(filtroClienteDisponivel()).order("nome");
   if (error) throw error;
   return (data ?? []) as ClienteRel[];
 }
