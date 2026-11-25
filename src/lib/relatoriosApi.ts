@@ -165,7 +165,7 @@ export async function sincronizarMeta(periodos: [string, string][]): Promise<{ c
   if (error) throw new Error(error.message);
   await chamar({ acao: "validar" }).catch(() => []); // contas novas atribuídas na Meta passam a existir
   const janelas = janelasDoSincronizar(periodos, hojeSP());
-  if (!janelas.length) throw new Error("O período escolhido ainda não terminou (a Meta só fecha até ontem).");
+  if (!janelas.length) throw new Error("O período escolhido ainda não começou.");
   const vistas = new Set<string>(); let linhas = 0; const erros: string[] = [];
   for (const { bm } of bms ?? []) {
     for (const [i, [desde, ate]] of janelas.entries()) {

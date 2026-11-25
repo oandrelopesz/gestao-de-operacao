@@ -79,9 +79,9 @@ Deno.serve(async (req) => {
         const dias = Math.min(62, Math.max(1, Number(corpo.dias) || 7));
         let ate = new Date(Date.now() - 86400000); // até ontem, como o script do Google
         let desde = new Date(ate.getTime() - (dias - 1) * 86400000);
-        if (iso.test(corpo.desde) && iso.test(corpo.ate)) { // janela explícita (máx. 62 dias, nunca depois de ontem)
+        if (iso.test(corpo.desde) && iso.test(corpo.ate)) { // janela explícita (máx. 62 dias, até hoje em São Paulo: o Gerenciador também mostra o dia parcial)
           const d = new Date(`${corpo.desde}T12:00:00Z`), a = new Date(`${corpo.ate}T12:00:00Z`);
-          if (d <= a && a.getTime() - d.getTime() < 62 * 86400000 && dia(a) <= dia(ate)) { desde = d; ate = a; }
+          if (d <= a && a.getTime() - d.getTime() < 62 * 86400000 && dia(a) <= dia(new Date(Date.now() - 3 * 3600000))) { desde = d; ate = a; }
         }
         const { data: contas, error } = await sb.from("relatorios_contas").select("id,conta_id,conta_nome")
           .eq("plataforma", "meta").eq("grupo", bm).eq("ativa", true).not("cliente_id", "is", null);

@@ -34,13 +34,14 @@ test("segunda-feira da semana", () => {
   assert.equal(segundaDe("2026-11-29"), "2026-11-23"); // domingo
 });
 
-test("janelas do Sincronizar cobrem período + comparação, até ontem, em blocos de 31 dias", () => {
+test("janelas do Sincronizar cobrem período + comparação, até hoje, em blocos de 31 dias", () => {
   assert.deepEqual(janelasDoSincronizar([["2026-10-01", "2026-10-31"], ["2026-08-31", "2026-09-30"]], "2026-11-25"),
     [["2026-08-31", "2026-09-30"], ["2026-10-01", "2026-10-31"]]);
   assert.deepEqual(janelasDoSincronizar([["2026-11-17", "2026-11-23"], ["2026-11-10", "2026-11-16"]], "2026-11-25"), [["2026-11-10", "2026-11-23"]]);
   assert.deepEqual(janelasDoSincronizar([["2026-11-01", "2026-11-25"], ["2026-10-07", "2026-10-31"]], "2026-11-25"),
-    [["2026-10-07", "2026-11-06"], ["2026-11-07", "2026-11-24"]]); // nunca passa de ontem
-  assert.deepEqual(janelasDoSincronizar([["2026-11-25", "2026-11-25"]], "2026-11-25"), []);
+    [["2026-10-07", "2026-11-06"], ["2026-11-07", "2026-11-25"]]); // inclui hoje, nunca passa dele
+  assert.deepEqual(janelasDoSincronizar([["2026-11-25", "2026-11-25"]], "2026-11-25"), [["2026-11-25", "2026-11-25"]]);
+  assert.deepEqual(janelasDoSincronizar([["2026-11-26", "2026-11-27"]], "2026-11-25"), []); // futuro: nada
 });
 
 test("dd",() => assert.equal(dd("2026-11-24"), "24/11"));
