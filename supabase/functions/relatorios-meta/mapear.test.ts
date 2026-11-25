@@ -27,3 +27,9 @@ test("visitas ao perfil: texto, lista ou ausente", () => {
   assert.equal(mapearInsights([{ ...dia, instagram_profile_visits: [{ value: "3" }, { value: "2" }] }], [])[0].m.visitas_perfil, 5);
   assert.equal("visitas_perfil" in mapearInsights([dia], [])[0].m, false);
 });
+test("mesmo nome no mesmo dia soma numa linha só", () => {
+  const ls = mapearInsights([dia, { ...dia, spend: "7.5" }], [{ name: "C1", effective_status: "ACTIVE" }]);
+  assert.equal(ls.length, 1);
+  assert.equal(ls[0].m.investimento, 20);
+  assert.equal(ls[0].m.desativada, 0);
+});

@@ -19,7 +19,7 @@ const acao = (l: Acao[] | undefined, tipos: string[]) => {
 /** Resultado = conversa iniciada (mensagem); sem ela, lead. Leads = lead do formulário/site. */
 export function mapearInsights(rows: InsightDia[], campanhas: Campanha[]): Linha[] {
   const porNome = new Map(campanhas.map((c) => [c.name, c]));
-  return rows.map((r) => {
+  const linhas = rows.map((r) => {
     const conversa = acao(r.actions, ["onsite_conversion.messaging_conversation_started_7d"]);
     const lead = acao(r.actions, ["lead", "onsite_conversion.lead_grouped"]);
     const m: Record<string, number> = {
@@ -39,6 +39,14 @@ export function mapearInsights(rows: InsightDia[], campanhas: Campanha[]): Linha
     }
     return { campanha: r.campaign_name, data: r.date_start, m };
   });
+  // Campanhas com o mesmo nome no mesmo dia viram uma linha só (a chave do banco é conta+campanha+data).
+  const juntas = new Map<string, Linha>();
+  for (const l of linhas) {
+    const k = `${l.campanha}|${l.data}`, a = juntas.get(k);
+    if (!a) { juntas.set(k, l); continue; }
+    for (const [c, v] of Object.entries(l.m)) a.m[c] = c === "desativada" ? Math.min(a.m[c] ?? 1, v) : (a.m[c] ?? 0) + v;
+  }
+  return [...juntas.values()];
 }
 
 /** Só nomes e contagem de dias, para conferir os tipos de ação contra o Gerenciador na 1ª carga. */
