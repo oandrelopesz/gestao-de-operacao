@@ -5,11 +5,29 @@ import { transcreverAudio } from "@/lib/relatoriosApi";
 import { cn } from "@/lib/utils";
 
 /** Botão de ditado: clique para gravar, clique de novo para parar. O texto transcrito volta em `onTexto`. */
-export function Microfone({ onTexto, className }: { onTexto: (texto: string) => void; className?: string }) {
+export function Microfone({ onTexto, onParcial, className }: { onTexto: (texto: string) => void; onParcial?: (texto: string) => void; className?: string }) {
   const [estado, setEstado] = useState<"parado" | "gravando" | "enviando">("parado");
   const gravador = useRef<MediaRecorder | null>(null);
   const fluxo = useRef<MediaStream | null>(null);
-  useEffect(() => () => { fluxo.current?.getTracks().forEach((t) => t.stop()); }, []);
+  const previa = useRef<{ stop: () => void } | null>(null);
+  useEffect(() => () => { fluxo.current?.getTracks().forEach((t) => t.stop()); previa.current?.stop(); }, []);
+
+  /** Prévia ao vivo: o reconhecimento do navegador só mostra a frase se formando; o texto final vem sempre da transcrição da OpenAI. */
+  const iniciarPrevia = () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const SR = (window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition;
+    if (!SR || !onParcial) return;
+    try {
+      const r = new SR();
+      r.lang = "pt-BR"; r.continuous = true; r.interimResults = true;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      r.onresult = (e: any) => onParcial(Array.from(e.results as ArrayLike<any>).map((x) => x[0].transcript).join(" ").trim());
+      r.onend = () => { if (previa.current === r) { try { r.start(); } catch { /* já parou */ } } };
+      previa.current = r;
+      r.start();
+    } catch { previa.current = null; }
+  };
+  const pararPrevia = () => { const r = previa.current; previa.current = null; try { r?.stop(); } catch { /* ok */ } onParcial?.(""); };
 
   const iniciar = async () => {
     try {
@@ -24,13 +42,15 @@ export function Microfone({ onTexto, className }: { onTexto: (texto: string) => 
     g.onstop = async () => {
       fluxo.current?.getTracks().forEach((t) => t.stop());
       setEstado("enviando");
+      // A prévia segue visível até o texto final chegar; some junto com ele.
       try { onTexto(await transcreverAudio(new Blob(pedacos, { type: g.mimeType || "audio/webm" }))); }
       catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível transcrever o áudio."); }
-      finally { setEstado("parado"); }
+      finally { pararPrevia(); setEstado("parado"); }
     };
     gravador.current = g;
     g.start();
     setEstado("gravando");
+    iniciarPrevia();
   };
 
   const clicar = () => (estado === "gravando" ? gravador.current?.stop() : estado === "parado" ? void iniciar() : undefined);

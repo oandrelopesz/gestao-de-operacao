@@ -32,6 +32,7 @@ export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, mostrar
 }) {
   const atual = semana && semana.semana === semanaRef ? semana : undefined;
   const [descricao, setDescricao] = useState(atual?.descricao ?? "");
+  const [parcial, setParcial] = useState("");
   const [acoes, setAcoes] = useState<string[]>(atual?.acoes?.length ? atual.acoes : [""]);
   const [ajustes, setAjustes] = useState<{ rede: Rede; valor: string }[]>(
     atual?.ajustes?.length ? atual.ajustes.map((a) => ({ rede: a.rede, valor: String(a.valor) })) : [{ rede: ligadas[0] ?? "google", valor: "" }],
@@ -74,7 +75,8 @@ export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, mostrar
             id={`sem-${id}`} rows={4} value={descricao} onChange={(e) => setDescricao(e.target.value)} onBlur={() => salvar()} className="pb-11"
             placeholder="Ex.: saldo reposto na terça, campanha voltou a rodar a semana inteira. Considerar 6 conversões no Google."
           />
-          <Microfone className="absolute bottom-2 right-2" onTexto={(t) => { const novo = descricao.trim() ? `${descricao.trimEnd()}\n${t}` : t; setDescricao(novo); void salvar(novo); }} />
+          {parcial && <p className="absolute inset-x-3 bottom-2 right-12 max-h-10 overflow-hidden rounded bg-background/90 text-sm font-bold text-foreground/50" aria-live="polite">{parcial.length > 120 ? `…${parcial.slice(-120)}` : parcial}</p>}
+          <Microfone className="absolute bottom-2 right-2" onParcial={setParcial} onTexto={(t) => { const novo = descricao.trim() ? `${descricao.trimEnd()}\n${t}` : t; setDescricao(novo); void salvar(novo); }} />
         </div>
         {sugestao !== null && (
           <div className="space-y-2 rounded-md border border-primary/40 bg-primary/5 p-2.5">
