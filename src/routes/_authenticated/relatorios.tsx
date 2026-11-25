@@ -1,0 +1,218 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { BarChart3, FileBarChart, EyeOff, FileText, ListChecks, Pencil, Search, Sparkles, Clock, type LucideIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { DetalheCliente, argsDoCliente, buscarLinhas, quando } from "@/components/relatorios/DetalheCliente";
+import { ConfigCliente } from "@/components/relatorios/ConfigCliente";
+import { ImportarCsvDialog } from "@/components/relatorios/ImportarCsvDialog";
+import { Logo } from "@/components/relatorios/Logo";
+import { MetricasDialog } from "@/components/relatorios/MetricasDialog";
+import { PeriodoBarra, periodoInicial, type PeriodoEstado } from "@/components/relatorios/PeriodoBarra";
+import { SemanaDialog, descricaoValida } from "@/components/relatorios/SemanaDialog";
+import { VisibilidadeDialog } from "@/components/relatorios/VisibilidadeDialog";
+import { useAgencias } from "@/lib/agencias";
+import { REDES } from "@/lib/relatoriosCalculo";
+import {
+  listarClientes, listarContas, listarGerados, listarOcultos, listarSemanas, listarTemplates, listarUso, salvarGerado, salvarSemana, ultimoEnvioGoogle,
+  type ClienteRel, type ContaRel, type GeradoRel, type SemanaRel, type TemplateRel, type UsoRel,
+} from "@/lib/relatoriosApi";
+import { gerarRelatorio } from "@/lib/relatoriosFormato";
+import { montarEntrada } from "@/lib/relatoriosMontar";
+import { comparativo, segundaDe } from "@/lib/relatoriosPeriodo";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/_authenticated/relatorios")({ component: RelatoriosPage });
+
+const SEM_OCULTOS = { clientes: new Set<string>(), agencias: new Set<string>() };
+
+function RelatoriosPage() {
+  const { meta, agencias } = useAgencias();
+  const [clientes, setClientes] = useState<ClienteRel[]>([]);
+  const [contas, setContas] = useState<ContaRel[]>([]);
+  const [templates, setTemplates] = useState<TemplateRel[]>([]);
+  const [uso, setUso] = useState<UsoRel>({});
+  const [semanas, setSemanas] = useState<Record<string, SemanaRel>>({});
+  const [ocultos, setOcultos] = useState(SEM_OCULTOS);
+  const [gerados, setGerados] = useState<Record<string, GeradoRel>>({});
+  const [ultimoEnvio, setUltimoEnvio] = useState<string | null>(null);
+  const [carregou, setCarregou] = useState(false);
+
+  const [periodo, setPeriodo] = useState<PeriodoEstado>(periodoInicial);
+  const [agencia, setAgencia] = useState("Todas");
+  const [busca, setBusca] = useState("");
+  const [sel, setSel] = useState("");
+  const [dlgSemana, setDlgSemana] = useState(false);
+  const [dlgConfig, setDlgConfig] = useState(false);
+  const [dlgVis, setDlgVis] = useState(false);
+  const [dlgMet, setDlgMet] = useState(false);
+  const [importando, setImportando] = useState<{ rede: "meta" | "tiktok"; conta: ContaRel } | null>(null);
+  const [versaoDados, setVersaoDados] = useState(0);
+  const [versaoSemana, setVersaoSemana] = useState(0);
+  const [gerando, setGerando] = useState(false);
+
+  const recarregar = useCallback(async () => {
+    try {
+      const [cl, co, tp, us, se, oc, ge, ue] = await Promise.all([
+        listarClientes(), listarContas(), listarTemplates(), listarUso(), listarSemanas(), listarOcultos(), listarGerados(), ultimoEnvioGoogle(),
+      ]);
+      setClientes(cl); setContas(co); setTemplates(tp); setUso(us); setSemanas(se); setOcultos(oc); setGerados(ge); setUltimoEnvio(ue);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível carregar os relatórios.");
+    } finally { setCarregou(true); }
+  }, []);
+  useEffect(() => { void recarregar(); }, [recarregar]);
+
+  const agLabel = useCallback((c: ClienteRel) => meta(c.agencia)?.label ?? c.agencia, [meta]);
+  const [compIni, compFim] = comparativo(periodo.ini, periodo.fim, periodo.modo, periodo.custom);
+  const per = { ini: periodo.ini, fim: periodo.fim, compIni, compFim };
+  const semanaRef = segundaDe(periodo.fim);
+
+  const visiveis = useMemo(() => clientes.filter((c) => !ocultos.clientes.has(c.id) && !ocultos.agencias.has(agLabel(c))), [clientes, ocultos, agLabel]);
+  const nomesAgencias = agencias.map((a) => a.label);
+  const agenciasVisiveis = nomesAgencias.filter((a) => !ocultos.agencias.has(a));
+  const doFiltro = visiveis.filter((c) => agencia === "Todas" || agLabel(c) === agencia);
+  const lista = doFiltro.filter((c) => c.nome.toLowerCase().includes(busca.trim().toLowerCase()));
+  const temConta = (id: string) => contas.some((c) => c.cliente_id === id);
+  const alvo = doFiltro.filter((c) => temConta(c.id));
+  const faltam = alvo.filter((c) => !descricaoValida(semanas[c.id], semanaRef));
+  const podeGerar = alvo.length > 0 && faltam.length === 0 && !gerando;
+  const cli = visiveis.find((c) => c.id === sel) ?? lista[0] ?? visiveis[0];
+  const nOcultos = ocultos.clientes.size + ocultos.agencias.size;
+
+  // A tela muda antes do banco: clicar em "Gerar" logo depois de digitar precisa usar o texto novo.
+  const salvarSemanaDe = async (clienteId: string, s: SemanaRel) => {
+    const antes = semanas[clienteId];
+    setSemanas((m) => ({ ...m, [clienteId]: s }));
+    try { await salvarSemana(clienteId, s); }
+    catch (e) {
+      setSemanas((m) => { const n = { ...m }; if (antes) n[clienteId] = antes; else delete n[clienteId]; return n; });
+      toast.error(e instanceof Error ? e.message : "Não foi possível salvar a semana.");
+    }
+  };
+
+  const gerar = async () => {
+    setGerando(true);
+    const erros: string[] = [];
+    let feitos = 0;
+    for (const c of alvo) {
+      try {
+        const minhas = REDES.flatMap((r) => contas.filter((x) => x.cliente_id === c.id && x.plataforma === r));
+        const linhas = await buscarLinhas(minhas, per);
+        const entrada = montarEntrada(argsDoCliente({ cliente: c, contas, templates, uso, linhas, periodo: per, semana: semanas[c.id], semanaRef }));
+        if ("erro" in entrada) { erros.push(entrada.erro); continue; }
+        await salvarGerado({ cliente_id: c.id, texto: gerarRelatorio(entrada), ini: per.ini, fim: per.fim, plataformas: entrada.plataformas.map((p) => p.rede) });
+        feitos++;
+      } catch (e) {
+        erros.push(`${c.nome}: ${e instanceof Error ? e.message : "falhou"}`);
+      }
+    }
+    setGerando(false);
+    if (feitos) toast.success(`${feitos} ${feitos === 1 ? "relatório gerado" : "relatórios gerados"}.`);
+    if (erros.length) toast.error(`${erros.length} sem relatório: ${erros.join(" | ")}`, { duration: 15000 });
+    await recarregar();
+  };
+
+  const estado = (c: ClienteRel): { rotulo: string; cls: string; Icone: LucideIcon } => {
+    if (!temConta(c.id)) return { rotulo: "Sem conta ligada", cls: "text-muted-foreground", Icone: Clock };
+    if (!descricaoValida(semanas[c.id], semanaRef)) return { rotulo: "Falta a descrição da semana", cls: "text-amber-600 dark:text-amber-400", Icone: Pencil };
+    if (gerados[c.id]) return { rotulo: "Gerado hoje", cls: "text-emerald-600 dark:text-emerald-400", Icone: FileText };
+    return { rotulo: "Dados prontos", cls: "text-sky-600 dark:text-sky-400", Icone: BarChart3 };
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight"><FileBarChart className="h-6 w-6" />Relatórios</h1>
+        <span className="text-xs text-muted-foreground">
+          {ultimoEnvio ? `Dados do Google até ${quando(ultimoEnvio)}` : "Nenhum envio do Google ainda"}
+        </span>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap gap-1">
+          {["Todas", ...agenciasVisiveis].map((a) => (
+            <button key={a} type="button" onClick={() => setAgencia(a)} className={cn("rounded-full border px-3 py-1 text-sm", agencia === a ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted")}>{a}</button>
+          ))}
+        </div>
+        <div className="flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto">
+          <div className="relative w-full sm:w-64">
+            <Search className="pointer-events-none absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input className="pl-8" placeholder="Buscar cliente" aria-label="Buscar cliente" value={busca} onChange={(e) => setBusca(e.target.value)} />
+          </div>
+          <Button variant="outline" onClick={() => setDlgMet(true)}><ListChecks className="mr-1.5 h-4 w-4" />Métricas</Button>
+          <Button variant="outline" onClick={() => setDlgVis(true)}><EyeOff className="mr-1.5 h-4 w-4" />Ocultar{nOcultos > 0 && <span className="ml-1.5 rounded bg-muted px-1.5 text-xs">{nOcultos}</span>}</Button>
+        </div>
+      </div>
+
+      <PeriodoBarra valor={periodo} onChange={setPeriodo} compIni={compIni} compFim={compFim} />
+
+      <div className="grid gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
+        <div className="space-y-3 self-start">
+          <div className="space-y-2 rounded-lg border bg-card/40 p-2.5">
+            <Button className="w-full" disabled={!podeGerar} onClick={gerar}>
+              <Sparkles className="mr-1.5 h-4 w-4" />{gerando ? "Gerando..." : "Gerar relatórios"}{alvo.length > 0 && <span className="ml-1.5 rounded bg-primary-foreground/20 px-1.5 text-xs">{alvo.length}</span>}
+            </Button>
+            <Button variant="outline" className="w-full px-2" disabled={alvo.length === 0} onClick={() => setDlgSemana(true)}>
+              <ListChecks className="mr-1.5 h-4 w-4 shrink-0" /><span className="truncate">Preencher semana</span>
+              {faltam.length > 0 && <span className="ml-1.5 rounded bg-amber-500/20 px-1.5 text-xs text-amber-700 dark:text-amber-300">{faltam.length}</span>}
+            </Button>
+            <p className={cn("text-xs", faltam.length ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground")}>
+              {alvo.length === 0 ? "Nenhum cliente com conta ligada" : faltam.length ? `Faltam ${faltam.length} de ${alvo.length} descrições da semana` : `${alvo.length} de ${alvo.length} descrições preenchidas`}
+            </p>
+          </div>
+          <div className="divide-y rounded-lg border">
+            {!carregou && <p className="p-4 text-sm text-muted-foreground">Carregando...</p>}
+            {carregou && lista.length === 0 && <p className="p-4 text-sm text-muted-foreground">Nenhum cliente.</p>}
+            {lista.map((c) => {
+              const E = estado(c);
+              const redes = REDES.filter((r) => contas.some((x) => x.cliente_id === c.id && x.plataforma === r));
+              return (
+                <button key={c.id} type="button" onClick={() => setSel(c.id)} className={cn("flex w-full items-center gap-3 px-3 py-3 text-left hover:bg-muted/50", cli?.id === c.id && "bg-muted/60")}>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-medium">{c.nome}</div>
+                    <div className={cn("flex items-center gap-1 truncate text-xs", E.cls)}><E.Icone className="h-3 w-3 shrink-0" />{E.rotulo}<span className="text-muted-foreground"> · {agLabel(c)}</span></div>
+                  </div>
+                  <div className="flex w-24 shrink-0 items-center justify-center gap-2.5">{redes.map((r) => <Logo key={r} rede={r} size={22} />)}</div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {cli ? (
+          <DetalheCliente
+            cliente={cli} agencia={agLabel(cli)} contas={contas} templates={templates} uso={uso} semana={semanas[cli.id]} semanaRef={semanaRef}
+            periodo={per} gerado={gerados[cli.id]} versaoDados={versaoDados} versaoSemana={versaoSemana}
+            onConfig={() => setDlgConfig(true)}
+            onImportar={(rede) => { const conta = contas.find((c) => c.cliente_id === cli.id && c.plataforma === rede); if (conta) setImportando({ rede, conta }); }}
+            onSalvarSemana={(s) => salvarSemanaDe(cli.id, s)}
+          />
+        ) : (
+          <p className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">{carregou ? "Nenhum cliente visível. Use Ocultar para reexibir." : "Carregando..."}</p>
+        )}
+      </div>
+
+      <SemanaDialog
+        aberto={dlgSemana} onFechar={() => { setDlgSemana(false); setVersaoSemana((v) => v + 1); }}
+        alvo={alvo} contas={contas} semanas={semanas} semanaRef={semanaRef} agLabel={agLabel} onSalvar={salvarSemanaDe}
+      />
+      {cli && <ConfigCliente aberto={dlgConfig} onFechar={() => setDlgConfig(false)} cliente={cli} contas={contas} clientes={clientes} onSalvo={recarregar} />}
+      <MetricasDialog
+        aberto={dlgMet} onFechar={() => setDlgMet(false)} templates={templates} uso={uso} contas={contas} clientes={clientes}
+        ocultos={ocultos} agencias={agenciasVisiveis} agLabel={agLabel} onMudou={recarregar}
+      />
+      <VisibilidadeDialog
+        aberto={dlgVis} onFechar={() => setDlgVis(false)} clientes={clientes} agencias={nomesAgencias} agLabel={agLabel}
+        ocultosCli={ocultos.clientes} ocultasAg={ocultos.agencias} onMudou={recarregar}
+      />
+      {importando && (
+        <ImportarCsvDialog
+          aberto onFechar={() => setImportando(null)} rede={importando.rede} conta={importando.conta} ini={periodo.ini} fim={periodo.fim}
+          onImportado={() => { setVersaoDados((v) => v + 1); }}
+        />
+      )}
+    </div>
+  );
+}

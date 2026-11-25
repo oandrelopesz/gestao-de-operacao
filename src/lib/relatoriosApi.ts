@@ -91,7 +91,7 @@ export async function definirOculto(tipo: "cliente" | "agencia", ref: string, oc
 export async function linhasDaConta(contaId: string, desde: string, ate: string): Promise<(Linha & { campanha: string })[]> {
   const out: (Linha & { campanha: string })[] = [];
   for (let de = 0; ; de += 1000) {
-    const { data, error } = await t("relatorios_metricas_dia").select("campanha, data, data_fim, m").eq("conta", contaId).gte("data_fim", desde).lte("data", ate).order("data").range(de, de + 999);
+    const { data, error } = await t("relatorios_metricas_dia").select("campanha, data, data_fim, m").eq("conta", contaId).gte("data_fim", desde).lte("data", ate).order("data").order("id").range(de, de + 999);
     if (error) throw new Error(error.message);
     out.push(...(data ?? []));
     if ((data ?? []).length < 1000) return out;
