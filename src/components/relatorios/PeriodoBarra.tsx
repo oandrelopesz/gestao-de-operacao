@@ -41,7 +41,7 @@ export function PeriodoBarra({ valor, onChange, compIni, compFim }: { valor: Per
         </div>
         <div className="space-y-1">
           <Label className="block text-xs" htmlFor="rel-comp">Compara com</Label>
-          <select id="rel-comp" className={cn(campo, "min-w-56")} value={modo} onChange={(e) => onChange({ ...valor, modo: e.target.value as Modo })}>
+          <select id="rel-comp" className={cn(campo, "min-w-56 !h-9 !min-h-0 !py-0")} value={modo} onChange={(e) => onChange({ ...valor, modo: e.target.value as Modo })}>
             {MODOS.map((m) => <option key={m}>{m}</option>)}
           </select>
         </div>
