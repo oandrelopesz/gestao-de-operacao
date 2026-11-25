@@ -37,10 +37,19 @@ test("ajuste substitui o resultado da plataforma e rateia entre campanhas", () =
 });
 
 test("sem template ou sem dados no período volta erro legível", () => {
-  const sem = montarEntrada({ cliente: { nome: "Fulano" }, ...periodo, semana, plataformas: [{ rede: "google", metricas: null, linhas: [] }] });
+  const sem = montarEntrada({ cliente: { nome: "Fulano" }, ...periodo, semana, plataformas: [{ rede: "google", metricas: null, linhas: [dia("A", "2026-11-18", { investimento: 1 })] }] });
   assert.deepEqual(sem, { erro: "Fulano: Google Ads sem template de métricas." });
   const vazio = montarEntrada({ cliente: { nome: "Fulano" }, ...periodo, semana, plataformas: [{ rede: "meta", metricas: ["Investimento"], linhas: [dia("A", "2026-10-01", { investimento: 1 })] }] });
   assert.deepEqual(vazio, { erro: "Fulano: Meta Ads sem dados entre 18/11 e 19/11." });
+});
+
+test("plataforma sem dados no período não é citada quando outra tem dados", () => {
+  const r = montarEntrada({ cliente: { nome: "Fulano" }, ...periodo, semana, plataformas: [
+    { rede: "google", metricas: ["Investimento"], linhas: [] },
+    { rede: "meta", metricas: ["Investimento"], linhas: [dia("A", "2026-11-18", { investimento: 5 })] },
+  ] });
+  if ("erro" in r) throw new Error(r.erro);
+  assert.deepEqual(r.plataformas.map((p) => p.rede), ["meta"]);
 });
 
 test("campanha desativada com dados entra marcada; desativada sem gasto no período fica de fora", () => {

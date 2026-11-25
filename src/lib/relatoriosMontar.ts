@@ -13,8 +13,8 @@ export interface ArgsMontar {
 
 export function montarEntrada(a: ArgsMontar): EntradaRelatorio | { erro: string } {
   const plataformas: EntradaRelatorio["plataformas"] = [];
+  let semDados: string | null = null;
   for (const p of a.plataformas) {
-    if (!p.metricas?.length) return { erro: `${a.cliente.nome}: ${NOME_REDE[p.rede]} sem template de métricas.` };
     const nomes = [...new Set(p.linhas.map((l) => l.campanha))];
     let atuais: Record<string, Base> = {};
     for (const n of nomes) {
@@ -23,7 +23,12 @@ export function montarEntrada(a: ArgsMontar): EntradaRelatorio | { erro: string 
       if (b.desativada === 1 && !(b.investimento! > 0) && !(b.impressoes! > 0)) continue;
       if (Object.keys(b).length) atuais[n] = b;
     }
-    if (!Object.keys(atuais).length) return { erro: `${a.cliente.nome}: ${NOME_REDE[p.rede]} sem dados entre ${dd(a.ini)} e ${dd(a.fim)}.` };
+    if (!Object.keys(atuais).length) {
+      // plataforma conectada mas sem dados no período: não é citada (só vira erro se nenhuma tiver dados)
+      semDados ??= `${a.cliente.nome}: ${NOME_REDE[p.rede]} sem dados entre ${dd(a.ini)} e ${dd(a.fim)}.`;
+      continue;
+    }
+    if (!p.metricas?.length) return { erro: `${a.cliente.nome}: ${NOME_REDE[p.rede]} sem template de métricas.` };
     // campanhas do maior para o menor investimento (a primeira recebe tudo num ajuste sobre total zerado)
     atuais = Object.fromEntries(Object.entries(atuais).sort((x, y) => (y[1].investimento ?? 0) - (x[1].investimento ?? 0)));
     const ajuste = a.semana.ajustes.find((x) => x.rede === p.rede && Number.isFinite(x.valor));
@@ -34,5 +39,6 @@ export function montarEntrada(a: ArgsMontar): EntradaRelatorio | { erro: string 
     });
     plataformas.push({ rede: p.rede, metricas: p.metricas, campanhas });
   }
+  if (!plataformas.length) return { erro: semDados ?? `${a.cliente.nome}: sem plataformas.` };
   return { cliente: a.cliente.nome, ini: a.ini, fim: a.fim, compIni: a.compIni, compFim: a.compFim, plataformas, semana: a.semana.descricao, acoes: a.semana.acoes };
 }
