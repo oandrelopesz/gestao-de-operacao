@@ -114,12 +114,12 @@ export async function listarGerados(): Promise<Record<string, GeradoRel>> {
 }
 
 /** "Melhorar com IA": reescreve só o texto da semana de um cliente. A função recusa se a IA inventar número. */
-export async function melhorarTexto(texto: string): Promise<string> {
+export async function melhorarTexto(texto: string, contexto?: string): Promise<string> {
   const { data } = await supabase.auth.getSession();
   if (!data.session) throw new Error("Sessão expirada. Entre de novo.");
   const r = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/relatorios-ia`, {
     method: "POST", headers: { Authorization: `Bearer ${data.session.access_token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ texto }),
+    body: JSON.stringify({ texto, contexto }),
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.ok) throw new Error(j.erro ?? "Não foi possível melhorar o texto.");

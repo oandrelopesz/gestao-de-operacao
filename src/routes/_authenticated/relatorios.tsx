@@ -165,6 +165,13 @@ function RelatoriosPage() {
     await recarregar();
   };
 
+  // Relatório do cliente (sem ações nem recomendações) para a IA entender a semana ao "Melhorar tudo".
+  const contextoDe = async (c: ClienteRel) => {
+    const minhas = REDES.flatMap((r) => contas.filter((x) => x.cliente_id === c.id && x.plataforma === r));
+    const entrada = montarEntrada(argsDoCliente({ cliente: c, contas, templates, uso, linhas: await buscarLinhas(minhas, per), periodo: per, semana: semanas[c.id], semanaRef }));
+    return "erro" in entrada ? "" : gerarRelatorio({ ...entrada, acoes: [], recomendacoes: undefined, fechamento: undefined });
+  };
+
   const alternarFora = (id: string) => setFora((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
   const estado = (c: ClienteRel): { rotulo: string; cls: string; Icone: LucideIcon } => {
@@ -261,7 +268,7 @@ function RelatoriosPage() {
 
       <SemanaDialog
         aberto={dlgSemana} onFechar={() => { setDlgSemana(false); setVersaoSemana((v) => v + 1); }}
-        alvo={alvo} contas={contas} semanas={semanas} semanaRef={semanaRef} agLabel={agLabel} onSalvar={salvarSemanaDe}
+        alvo={alvo} contas={contas} semanas={semanas} semanaRef={semanaRef} agLabel={agLabel} agencias={agenciasVisiveis} contextoDe={contextoDe} onSalvar={salvarSemanaDe}
       />
       {cli && <ConfigCliente aberto={dlgConfig} onFechar={() => setDlgConfig(false)} cliente={cli} contas={contas} clientes={clientes} onSalvo={recarregar} />}
       <ConectarContasDialog

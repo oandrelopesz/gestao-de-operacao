@@ -1,6 +1,6 @@
 // supabase/functions/relatorios-ia/index.ts
 // "Melhorar com IA" de UM cliente. Nenhum número novo pode aparecer em nenhum dos modos.
-// POST { texto: string }  ->  { ok: true, texto: string }                       (reescreve o resumo da semana, em tópicos quando couber)
+// POST { texto: string, contexto?: string }  ->  { ok: true, texto: string }     (reescreve o resumo da semana, em tópicos quando couber; contexto = relatório do cliente, só para a IA entender)
 // POST { modo: "recomendar", relatorio, semana, pedidos: string[] }  ->  { ok: true, proximos: string[], fechamento: string }
 // deno-lint-ignore-file no-explicit-any
 import Anthropic from "npm:@anthropic-ai/sdk@0.133.0";
@@ -20,6 +20,7 @@ Regras:
 - O texto pode ter sido ditado por voz: ajuste vírgulas, pontos e frases quebradas. Quando falar de assuntos diferentes, separe em tópicos, um por linha, cada um iniciado por "- ". Se for um assunto só, mantenha em frase corrida.
 - Corrija ortografia, pontuação e clareza. Não invente fatos, causas, ações ou números.
 - Mantenha todos os números e valores exatamente como estão. Nunca acrescente número que não esteja no texto original.
+- Se vier um CONTEXTO (relatório com os números do cliente), use-o só para entender a semana e escolher o que destacar. Pode citar números dele, nunca invente outros.
 - Devolva só o texto reescrito, sem comentários, sem aspas e sem título.`;
 
 const SISTEMA_RECOMENDAR = `Você escreve o fecho de um relatório semanal de tráfego pago que o gestor envia ao cliente pelo WhatsApp.
@@ -41,6 +42,8 @@ Deno.serve(async (req) => {
   if (corpo?.modo === "recomendar") return await recomendar(corpo);
   const texto = typeof corpo?.texto === "string" ? corpo.texto.trim() : "";
   if (!texto) return json(400, { ok: false, erro: "texto vazio" });
+  const contexto = typeof corpo?.contexto === "string" ? corpo.contexto.trim() : "";
+  if (contexto.length > 8000) return json(400, { ok: false, erro: "contexto grande demais" });
   if (texto.length > 4000) return json(400, { ok: false, erro: "texto grande demais (máximo 4000 caracteres)" });
 
   try {
@@ -48,14 +51,22 @@ Deno.serve(async (req) => {
       model: Deno.env.get("CLAUDE_MODELO") || "claude-sonnet-5-5",
       max_tokens: 1500,
       system: SISTEMA,
-      messages: [{ role: "user", content: texto }],
+      messages: [{ role: "user", content: contexto ? `CONTEXTO (relatório do cliente):
+${contexto}
+
+TEXTO DO GESTOR PARA REESCREVER:
+${texto}` : texto }],
     });
     const novo = (r.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("").trim();
     if (!novo) return json(502, { ok: false, erro: "A IA devolveu um texto vazio." });
     // Trava contra invenção: todo número do resultado precisa existir no original.
+    // Com contexto, vale qualquer número do texto ou do relatório; sem contexto, só os do texto, na mesma quantidade.
     const orig = numeros(texto);
-    const sobra = numeros(novo).filter((n) => { const i = orig.indexOf(n); if (i < 0) return true; orig.splice(i, 1); return false; });
-    if (sobra.length) console.error("relatorios-ia recomendar sobra:", JSON.stringify({ sobra, proximos, fechamento }));
+    const permitidos = new Set(numeros(`${texto} ${contexto}`));
+    const sobra = numeros(novo).filter((n) => {
+      if (contexto) return !permitidos.has(n);
+      const i = orig.indexOf(n); if (i < 0) return true; orig.splice(i, 1); return false;
+    });
     if (sobra.length) return json(422, { ok: false, erro: `A IA acrescentou número que não estava no texto (${sobra.join(", ")}). Descartado.` });
     return json(200, { ok: true, texto: novo });
   } catch (e) {

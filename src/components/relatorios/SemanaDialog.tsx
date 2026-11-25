@@ -25,8 +25,10 @@ export const descricaoValida = (s: SemanaRel | undefined, semanaRef: string) => 
  * Campos da semana de UM cliente (texto, ações urgentes, ajuste de números). Salva ao sair do campo.
  * Estado local começa do que está salvo; para recarregar de fora, remonte o componente (`key`).
  */
-export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, mostrarAjustes = true }: {
+export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, mostrarAjustes = true, sugestaoExterna, onLimparExterna }: {
   id: string; semana: SemanaRel | undefined; semanaRef: string; ligadas: Rede[]; onSalvar: (s: SemanaRel) => Promise<void>; mostrarAjustes?: boolean;
+  /** Sugestão gerada pelo "Melhorar tudo com IA"; aprovar/manter chama onLimparExterna. */
+  sugestaoExterna?: string; onLimparExterna?: () => void;
 }) {
   const atual = semana && semana.semana === semanaRef ? semana : undefined;
   const [descricao, setDescricao] = useState(atual?.descricao ?? "");
@@ -35,7 +37,9 @@ export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, mostrar
     atual?.ajustes?.length ? atual.ajustes.map((a) => ({ rede: a.rede, valor: String(a.valor) })) : [{ rede: ligadas[0] ?? "google", valor: "" }],
   );
 
-  const [sugestao, setSugestao] = useState<string | null>(null);
+  const [sugestaoLocal, setSugestao] = useState<string | null>(null);
+  const sugestao = sugestaoLocal ?? sugestaoExterna ?? null;
+  const fecharSugestao = () => { setSugestao(null); onLimparExterna?.(); };
   const [melhorando, setMelhorando] = useState(false);
   const melhorar = async () => {
     setMelhorando(true);
@@ -77,8 +81,8 @@ export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, mostrar
             <p className="text-xs font-medium text-muted-foreground">Sugestão da IA</p>
             <p className="whitespace-pre-wrap text-sm">{sugestao}</p>
             <div className="flex gap-2">
-              <Button type="button" size="sm" onClick={() => { setDescricao(sugestao); void salvar(sugestao); setSugestao(null); }}>Aprovar mudança</Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => setSugestao(null)}>Manter anterior</Button>
+              <Button type="button" size="sm" onClick={() => { setDescricao(sugestao); void salvar(sugestao); fecharSugestao(); }}>Aprovar mudança</Button>
+              <Button type="button" size="sm" variant="ghost" onClick={fecharSugestao}>Manter anterior</Button>
             </div>
           </div>
         )}
@@ -128,34 +132,86 @@ export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, mostrar
 }
 
 /* Semana de cada cliente: preenche tudo de uma vez, sem abrir cliente por cliente. */
-export function SemanaDialog({ aberto, onFechar, alvo, contas, semanas, semanaRef, agLabel, onSalvar }: {
+export function SemanaDialog({ aberto, onFechar, alvo, contas, semanas, semanaRef, agLabel, agencias, contextoDe, onSalvar }: {
   aberto: boolean; onFechar: () => void; alvo: ClienteRel[]; contas: ContaRel[]; semanas: Record<string, SemanaRel>; semanaRef: string;
-  agLabel: (c: ClienteRel) => string; onSalvar: (clienteId: string, s: SemanaRel) => Promise<void>;
+  agLabel: (c: ClienteRel) => string; agencias: string[]; contextoDe: (c: ClienteRel) => Promise<string>; onSalvar: (clienteId: string, s: SemanaRel) => Promise<void>;
 }) {
   const { meta } = useAgencias();
-  const faltam = alvo.filter((c) => !descricaoValida(semanas[c.id], semanaRef)).length;
+  const [ag, setAg] = useState("Todas");
+  const [sugs, setSugs] = useState<Record<string, string>>({});
+  const [progresso, setProgresso] = useState<{ feitos: number; total: number } | null>(null);
+  const [versao, setVersao] = useState(0);
+  const lista = alvo.filter((c) => ag === "Todas" || agLabel(c) === ag);
+  const faltam = lista.filter((c) => !descricaoValida(semanas[c.id], semanaRef)).length;
+  const preenchidos = lista.filter((c) => descricaoValida(semanas[c.id], semanaRef));
+  const nSugs = lista.filter((c) => sugs[c.id] !== undefined).length;
+  const limpar = (id: string) => setSugs((m) => { const n = { ...m }; delete n[id]; return n; });
+
+  // Só os clientes do filtro que já têm "o que aconteceu". Três pedidos por vez.
+  const melhorarTudo = async () => {
+    const fila = [...preenchidos];
+    const total = fila.length;
+    setProgresso({ feitos: 0, total });
+    let feitos = 0;
+    const erros: string[] = [];
+    const worker = async () => {
+      for (let c = fila.shift(); c; c = fila.shift()) {
+        try {
+          const novo = await melhorarTexto(semanas[c.id].descricao, await contextoDe(c));
+          setSugs((m) => ({ ...m, [c.id]: novo }));
+        } catch (e) { erros.push(`${c.nome}: ${e instanceof Error ? e.message : "falhou"}`); }
+        setProgresso({ feitos: ++feitos, total });
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    setProgresso(null);
+    if (erros.length) toast.error(`${erros.length} sem sugestão: ${erros.join(" | ")}`, { duration: 15000 });
+    else toast.success("Sugestões prontas. Revise e aprove.");
+  };
+  const aprovarTodas = () => {
+    for (const c of lista) {
+      const novo = sugs[c.id];
+      if (novo !== undefined) void onSalvar(c.id, { ...semanas[c.id], semana: semanaRef, descricao: novo });
+    }
+    setSugs((m) => { const n = { ...m }; for (const c of lista) delete n[c.id]; return n; });
+    setVersao((v) => v + 1); // CamposSemana guarda o texto em estado local: remonta para mostrar o aprovado
+  };
+
   return (
     <Dialog open={aberto} onOpenChange={(o) => !o && onFechar()}>
       <DialogContent className="flex max-h-[92vh] max-w-4xl flex-col gap-3">
         <DialogHeader><DialogTitle>Semana de cada cliente</DialogTitle><DialogDescription>Preencha o que aconteceu, as ações urgentes e os números a corrigir. Tudo é salvo ao sair de cada campo.</DialogDescription></DialogHeader>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap gap-1">
+            {["Todas", ...agencias].map((a) => (
+              <button key={a} type="button" onClick={() => setAg(a)} className={cn("rounded-full border px-3 py-1 text-sm", ag === a ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted")}>{a}</button>
+            ))}
+          </div>
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {nSugs > 0 && <Button size="sm" variant="outline" onClick={aprovarTodas}><Check className="mr-1.5 h-4 w-4" />Aprovar {nSugs} {nSugs === 1 ? "sugestão" : "sugestões"}</Button>}
+            <Button size="sm" disabled={!preenchidos.length || !!progresso} onClick={melhorarTudo}>
+              <Wand2 className="mr-1.5 h-4 w-4" />{progresso ? `Melhorando ${progresso.feitos}/${progresso.total}...` : `Melhorar tudo com IA (${preenchidos.length})`}
+            </Button>
+          </div>
+        </div>
         <ul className="min-h-0 flex-1 space-y-3 overflow-auto pr-1">
-          {alvo.map((c) => {
+          {lista.map((c) => {
             const ligadas = REDES.filter((r) => contas.some((x) => x.cliente_id === c.id && x.plataforma === r));
             return (
-              <li key={c.id} className="space-y-3 rounded-lg border p-3" style={{ borderLeft: `4px solid ${meta(c.agencia)?.hex ?? "transparent"}`, backgroundColor: `${meta(c.agencia)?.hex ?? "#000000"}0d` }}>
+              <li key={`${c.id}-${versao}`} className="space-y-3 rounded-lg border p-3" style={{ borderLeft: `4px solid ${meta(c.agencia)?.hex ?? "transparent"}`, backgroundColor: `${meta(c.agencia)?.hex ?? "#000000"}0d` }}>
                 <div className="flex items-center gap-2">
                   <span className="font-medium">{c.nome}</span>
                   <Badge variant="outline" style={agenciaBadgeStyle(meta(c.agencia)?.hex)}>{agLabel(c)}</Badge>
                   <span className="ml-auto flex items-center gap-2">{ligadas.map((r) => <Logo key={r} rede={r} size={18} />)}</span>
                 </div>
-                <CamposSemana id={c.id} semana={semanas[c.id]} semanaRef={semanaRef} ligadas={ligadas} onSalvar={(s) => onSalvar(c.id, s)} />
+                <CamposSemana id={c.id} semana={semanas[c.id]} semanaRef={semanaRef} ligadas={ligadas} onSalvar={(s) => onSalvar(c.id, s)} sugestaoExterna={sugs[c.id]} onLimparExterna={() => limpar(c.id)} />
               </li>
             );
           })}
-          {alvo.length === 0 && <li className="p-3 text-sm text-muted-foreground">Nenhum cliente com conta ligada.</li>}
+          {lista.length === 0 && <li className="p-3 text-sm text-muted-foreground">Nenhum cliente com conta ligada{ag !== "Todas" ? ` em ${ag}` : ""}.</li>}
         </ul>
         <DialogFooter className="items-center gap-2 sm:justify-between">
-          <p className={cn("text-xs", faltam ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground")}>{faltam ? `Faltam ${faltam} de ${alvo.length} descrições` : `${alvo.length} de ${alvo.length} descrições preenchidas`}</p>
+          <p className={cn("text-xs", faltam ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground")}>{faltam ? `Faltam ${faltam} de ${lista.length} descrições` : `${lista.length} de ${lista.length} descrições preenchidas`}</p>
           <Button onClick={onFechar}>Concluir</Button>
         </DialogFooter>
       </DialogContent>
