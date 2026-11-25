@@ -1,0 +1,44 @@
+// src/lib/relatoriosMontar.test.ts
+import test from "node:test";
+import assert from "node:assert/strict";
+import { montarEntrada } from "./relatoriosMontar.ts";
+
+const dia = (campanha: string, data: string, m: Record<string, number>) => ({ campanha, data, data_fim: data, m });
+const periodo = { ini: "2026-11-18", fim: "2026-11-19", compIni: "2026-11-16", compFim: "2026-11-17" };
+const semana = { descricao: "x", acoes: [], ajustes: [] as { rede: "google" | "meta" | "tiktok"; valor: number }[] };
+
+test("agrupa por campanha, separa período e comparativo, ordena por investimento", () => {
+  const r = montarEntrada({
+    cliente: { nome: "C" }, ...periodo, semana,
+    plataformas: [{ rede: "google", metricas: ["Investimento"], linhas: [
+      dia("Pequena", "2026-11-18", { investimento: 10 }),
+      dia("Grande", "2026-11-18", { investimento: 90 }), dia("Grande", "2026-11-19", { investimento: 10 }),
+      dia("Grande", "2026-11-17", { investimento: 50 }),
+    ] }],
+  });
+  assert.ok(!("erro" in r));
+  if ("erro" in r) return;
+  const camps = r.plataformas[0].campanhas;
+  assert.deepEqual(camps.map((c) => c.nome), ["Grande", "Pequena"]);
+  assert.equal(camps[0].atual.investimento, 100);
+  assert.equal(camps[0].anterior?.investimento, 50);
+  assert.equal(camps[1].anterior, null);
+});
+
+test("ajuste substitui o resultado da plataforma e rateia entre campanhas", () => {
+  const r = montarEntrada({
+    cliente: { nome: "C" }, ...periodo, semana: { ...semana, ajustes: [{ rede: "google", valor: 8 }] },
+    plataformas: [{ rede: "google", metricas: ["Conversões"], linhas: [
+      dia("A", "2026-11-18", { investimento: 200, conversoes: 3 }), dia("B", "2026-11-18", { investimento: 100, conversoes: 1 }),
+    ] }],
+  });
+  if ("erro" in r) throw new Error(r.erro);
+  assert.equal(r.plataformas[0].campanhas.reduce((s, c) => s + c.atual.conversoes, 0), 8);
+});
+
+test("sem template ou sem dados no período volta erro legível", () => {
+  const sem = montarEntrada({ cliente: { nome: "Fulano" }, ...periodo, semana, plataformas: [{ rede: "google", metricas: null, linhas: [] }] });
+  assert.deepEqual(sem, { erro: "Fulano: Google Ads sem template de métricas." });
+  const vazio = montarEntrada({ cliente: { nome: "Fulano" }, ...periodo, semana, plataformas: [{ rede: "meta", metricas: ["Investimento"], linhas: [dia("A", "2026-10-01", { investimento: 1 })] }] });
+  assert.deepEqual(vazio, { erro: "Fulano: Meta Ads sem dados entre 18/11 e 19/11." });
+});
