@@ -5,7 +5,8 @@ import {
 import { dd } from "./relatoriosPeriodo.ts";
 
 export interface CampanhaRel { nome: string; atual: Base; anterior: Base | null; desativada?: boolean }
-export interface PlataformaRel { rede: Rede; metricas: string[]; campanhas: CampanhaRel[] }
+// anteriorExtra: campanhas sem bloco no período atual (sem dado ou desativada sem gasto) que contam no total do período anterior
+export interface PlataformaRel { rede: Rede; metricas: string[]; campanhas: CampanhaRel[]; anteriorExtra?: Base[] }
 export interface EntradaRelatorio {
   cliente: string; ini: string; fim: string; compIni: string; compFim: string;
   plataformas: PlataformaRel[]; semana: string; acoes: string[]; recomendacoes?: string[]; fechamento?: string;
@@ -31,14 +32,14 @@ function linhaMetrica(rede: Rede, nome: string, atual: Base, anterior: Base | nu
   return `${nome}: ${formatar(a.v, def.fmt)}${textoVariacao(variacao(a.v, b && !b.faltando ? b.v : null))}`;
 }
 
-const consAnterior = (cs: CampanhaRel[]): Base | null => {
-  const ant = cs.map((c) => c.anterior).filter((b): b is Base => !!b);
+const consAnterior = (p: PlataformaRel): Base | null => {
+  const ant = [...p.campanhas.map((c) => c.anterior).filter((b): b is Base => !!b), ...(p.anteriorExtra ?? [])];
   return ant.length ? consolidar(ant) : null;
 };
 
 function analise(p: PlataformaRel): string | null {
   const atual = consolidar(p.campanhas.map((c) => c.atual));
-  const ant = consAnterior(p.campanhas);
+  const ant = consAnterior(p);
   const chave = RESULTADO[p.rede];
   const res = atual[chave];
   if (res === undefined) return null;
@@ -76,7 +77,7 @@ export function gerarRelatorio(e: EntradaRelatorio): string {
 
   // Resumo: soma só o somável das plataformas; taxas recalculadas a partir das somas
   const inv = e.plataformas.reduce((s, p) => s + (consolidar(p.campanhas.map((c) => c.atual)).investimento ?? 0), 0);
-  const antes = e.plataformas.map((p) => consAnterior(p.campanhas));
+  const antes = e.plataformas.map((p) => consAnterior(p));
   const temAnt = antes.every((b) => b !== null);
   const invAnt = temAnt ? antes.reduce((s, b) => s + (b!.investimento ?? 0), 0) : null;
   const res = e.plataformas.reduce((s, p) => s + (consolidar(p.campanhas.map((c) => c.atual))[RESULTADO[p.rede]] ?? 0), 0);

@@ -64,3 +64,19 @@ test("campanha desativada com dados entra marcada; desativada sem gasto no perí
   if ("erro" in r) throw new Error(r.erro);
   assert.deepEqual(r.plataformas[0].campanhas.map((c) => [c.nome, c.desativada]), [["Ativa", false], ["Pausada", true]]);
 });
+
+test("campanha só do período anterior fica sem bloco mas conta no total anterior do resumo", async () => {
+  const { gerarRelatorio } = await import("./relatoriosFormato.ts");
+  const r = montarEntrada({
+    cliente: { nome: "C" }, ...periodo, semana,
+    plataformas: [{ rede: "meta", metricas: ["Investimento", "Resultados"], linhas: [
+      dia("Atual", "2026-11-18", { investimento: 200, resultados: 10 }), dia("Atual", "2026-11-17", { investimento: 100, resultados: 5 }),
+      dia("Velha", "2026-11-16", { investimento: 100, resultados: 5, desativada: 1 }),
+    ] }],
+  });
+  if ("erro" in r) throw new Error(r.erro);
+  assert.deepEqual(r.plataformas[0].campanhas.map((c) => c.nome), ["Atual"]);
+  const t = gerarRelatorio(r);
+  assert.match(t, /Investimento total de R\$ 200,00 em Meta \(\+0%\)/); // anterior = 100 + 100
+  assert.match(t, /10 resultados no total \(\+0%\)/);
+});

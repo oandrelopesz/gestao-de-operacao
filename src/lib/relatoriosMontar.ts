@@ -37,7 +37,11 @@ export function montarEntrada(a: ArgsMontar): EntradaRelatorio | { erro: string 
       const ant = agregar(p.linhas.filter((l) => l.campanha === nome), a.compIni, a.compFim);
       return { nome, atual, anterior: Object.keys(ant).length ? ant : null, desativada: atual.desativada === 1 };
     });
-    plataformas.push({ rede: p.rede, metricas: p.metricas, campanhas });
+    // campanha sem bloco agora (desativada sem gasto ou sem dado) mas com dado no período anterior entra só no total anterior
+    const anteriorExtra = nomes.filter((n) => !(n in atuais))
+      .map((n) => agregar(p.linhas.filter((l) => l.campanha === n), a.compIni, a.compFim))
+      .filter((b) => Object.keys(b).length);
+    plataformas.push({ rede: p.rede, metricas: p.metricas, campanhas, anteriorExtra });
   }
   if (!plataformas.length) return { erro: semDados ?? `${a.cliente.nome}: sem plataformas.` };
   return { cliente: a.cliente.nome, ini: a.ini, fim: a.fim, compIni: a.compIni, compFim: a.compFim, plataformas, semana: a.semana.descricao, acoes: a.semana.acoes, recomendacoes: a.semana.recomendacoes, fechamento: a.semana.fechamento };
