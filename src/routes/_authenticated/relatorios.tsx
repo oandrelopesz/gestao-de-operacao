@@ -187,8 +187,8 @@ function RelatoriosPage() {
                   style={{ borderLeft: `4px solid ${meta(c.agencia)?.hex ?? "transparent"}`, backgroundColor: `${meta(c.agencia)?.hex ?? "#000000"}10` }}
                   className={cn("flex w-full cursor-pointer items-center gap-3 px-3 py-3 text-left hover:brightness-110", cli?.id === c.id && "ring-1 ring-inset ring-primary/60")}>
                   <div className={cn("min-w-0 flex-1", desativado(c.id) && "opacity-50")}>
-                    <div className="truncate font-medium">{c.nome}</div>
-                    <div className={cn("flex items-center gap-1 truncate text-xs", E.cls)}><E.Icone className="h-3 w-3 shrink-0" />{E.rotulo}<span className="rounded border px-1.5 text-[10px]" style={agenciaBadgeStyle(meta(c.agencia)?.hex)}>{agLabel(c)}</span></div>
+                    <div className="flex items-center gap-1.5"><span className="truncate font-medium">{c.nome}</span><E.Icone className={cn("h-3.5 w-3.5 shrink-0", E.cls)} aria-label={E.rotulo}><title>{E.rotulo}</title></E.Icone></div>
+                    <div className="mt-0.5"><span className="inline-block rounded border px-1.5 text-[10px]" style={agenciaBadgeStyle(meta(c.agencia)?.hex)}>{agLabel(c)}</span></div>
                   </div>
                   <div className={cn("flex w-20 shrink-0 items-center justify-center gap-2", desativado(c.id) && "opacity-50")}>{redes.map((r) => <Logo key={r} rede={r} size={22} />)}</div>
                   {temConta(c.id) && <Switch checked={!desativado(c.id)} onClick={(e) => e.stopPropagation()} onCheckedChange={() => alternarFora(c.id)} aria-label={`Incluir ${c.nome} nesta geração`} title="Incluir nesta geração" />}
