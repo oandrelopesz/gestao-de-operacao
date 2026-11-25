@@ -20,7 +20,7 @@ Passo a passo (siga na ordem, no Chrome com a extensão):
 4. Salve o script e me peça para clicar em Autorizar (escolho o e-mail ${email}, Avançado, Ir para..., Permitir). Só depois use "Executar sem visualizar". Se aparecer "Falha devido a erros de autorização", me peça para autorizar de novo.
 5. Abra o log e confirme "HTTP 200". Se falhar, leia o erro completo e corrija.
 6. Em gestao.andrelopes.digital/relatorios, abra o cliente dono da conta, ligue a conta recém-chegada a ele (Configurações), aplique o template de métricas do Google e gere um relatório de teste com "Últimos 30 dias". Confira o texto.
-7. Volte ao script e agende execução diária entre 22:00 e 23:00 (Frequência na lista de scripts).
+7. Volte ao script e agende execução diária entre 01:00 e 02:00 (Frequência na lista de scripts).
 8. Registre no cofre do Obsidian e me diga o resultado. Lembrete: campanha desativada com dados entra com ⏸️ (desativada); nunca sugerir criativo novo nem mais verba.`;
 }
 
