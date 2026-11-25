@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { BarChart3, FileBarChart, EyeOff, FileText, ListChecks, Pencil, Plug, Search, Sparkles, Clock, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -55,6 +55,21 @@ function RelatoriosPage() {
   const [versaoDados, setVersaoDados] = useState(0);
   const [versaoSemana, setVersaoSemana] = useState(0);
   const [gerando, setGerando] = useState(false);
+  // No desktop a página não rola: a grade ocupa só o que sobra da janela e cada coluna rola por dentro.
+  const grade = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const ajustar = () => {
+      const el = grade.current;
+      if (!el) return;
+      if (window.innerWidth < 1024) { el.style.height = ""; return; }
+      el.style.height = `${Math.max(420, window.innerHeight - el.getBoundingClientRect().top - 32)}px`; // 32 = padding inferior (lg:p-8)
+    };
+    ajustar();
+    const ro = new ResizeObserver(ajustar);
+    ro.observe(document.body);
+    window.addEventListener("resize", ajustar);
+    return () => { ro.disconnect(); window.removeEventListener("resize", ajustar); };
+  });
   // Clientes que ficam de fora só da próxima geração (continuam ativos); zera depois de gerar.
   const [fora, setFora] = useState<Set<string>>(nada);
 
@@ -162,9 +177,9 @@ function RelatoriosPage() {
 
       <PeriodoBarra valor={periodo} onChange={setPeriodo} compIni={compIni} compFim={compFim} />
 
-      <div className="grid gap-4 lg:grid-cols-[360px_minmax(0,1fr)]">
-        <div className="space-y-3 self-start">
-          <div className="space-y-2 rounded-lg border bg-card/40 p-2.5">
+      <div ref={grade} className="grid gap-4 lg:grid-cols-[360px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
+        <div className="flex min-h-0 flex-col gap-3">
+          <div className="shrink-0 space-y-2 rounded-lg border bg-card/40 p-2.5">
             <Button className="w-full" disabled={!podeGerar} onClick={gerar}>
               <Sparkles className="mr-1.5 h-4 w-4" />{gerando ? "Gerando..." : "Gerar relatórios"}{alvo.length > 0 && <span className="ml-1.5 rounded bg-primary-foreground/20 px-1.5 text-xs">{alvo.length}</span>}
             </Button>
@@ -176,7 +191,7 @@ function RelatoriosPage() {
               {alvo.length === 0 ? "Nenhum cliente com conta ligada" : faltam.length ? `Faltam ${faltam.length} de ${alvo.length} descrições da semana` : `${alvo.length} de ${alvo.length} descrições preenchidas`}
             </p>
           </div>
-          <div className="divide-y rounded-lg border">
+          <div className="min-h-0 divide-y overflow-y-auto rounded-lg border">
             {!carregou && <p className="p-4 text-sm text-muted-foreground">Carregando...</p>}
             {carregou && lista.length === 0 && <p className="p-4 text-sm text-muted-foreground">Nenhum cliente.</p>}
             {lista.map((c) => {
@@ -199,7 +214,7 @@ function RelatoriosPage() {
         </div>
 
         {cli ? (
-          <div className="min-w-0">
+          <div className="min-h-0 min-w-0 lg:overflow-y-auto">
           <DetalheCliente
             cliente={cli} agencia={agLabel(cli)} contas={contas} templates={templates} uso={uso} semana={semanas[cli.id]} semanaRef={semanaRef}
             periodo={per} gerado={gerados[cli.id]} versaoDados={versaoDados} versaoSemana={versaoSemana}
