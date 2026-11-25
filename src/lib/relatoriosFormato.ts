@@ -1,6 +1,6 @@
 // Monta o texto do relatório (formato do protótipo aprovado em 24/11/2026). Um bloco por campanha em cada plataforma.
 import {
-  METRICAS, NOME_REDE, RESULTADO, calcular, consolidar, formatar, textoVariacao, variacao, type Base, type Rede,
+  ALCANCE, METRICAS, NOME_REDE, RESULTADO, calcular, nomeTipo, consolidar, formatar, textoVariacao, variacao, type Base, type Rede,
 } from "./relatoriosCalculo.ts";
 import { dd } from "./relatoriosPeriodo.ts";
 
@@ -23,13 +23,49 @@ const brl = (n: number) => formatar(n, "brl");
 const bullets = (t: string) =>
   t.split(/\r?\n/).map((s) => s.trim()).filter(Boolean).map((s) => `- ${s.replace(/^[-•]\s*/, "")}`);
 
-function linhaMetrica(rede: Rede, nome: string, atual: Base, anterior: Base | null): string {
+function linhaMetrica(rede: Rede, nome: string, atual: Base, anterior: Base | null, misto: boolean): string {
   const def = METRICAS[rede][nome];
   if (!def) return `${nome}: sem dado`;
   const a = calcular(def, atual);
   if (a.faltando) return `${nome}: sem dado`;
-  const b = anterior ? calcular(def, anterior) : null;
-  return `${nome}: ${formatar(a.v, def.fmt)}${textoVariacao(variacao(a.v, b && !b.faltando ? b.v : null))}`;
+  // Objetivo trocado entre os períodos: resultado e custo por resultado não são a mesma coisa, então sem variação.
+  const mudou = atual.resultado_tipo !== undefined && anterior?.resultado_tipo !== undefined && atual.resultado_tipo !== anterior.resultado_tipo;
+  const ant = anterior && atual.resultado_tipo !== undefined ? { ...anterior, resultado_tipo: atual.resultado_tipo } : anterior;
+  const b = ant && !(mudou && (nome === "Resultado" || nome === "Custo por resultado")) ? calcular(def, ant) : null;
+  let rotulo = nome;
+  if (nome === "Resultado" && misto && atual.resultado_tipo !== undefined) rotulo = `Resultado (${nomeTipo(atual.resultado_tipo)})`;
+  if (nome === "Custo por resultado" && atual.resultado_tipo === ALCANCE) rotulo = "Custo por 1.000 contas alcançadas";
+  return `${rotulo}: ${formatar(a.v, def.fmt)}${textoVariacao(variacao(a.v, b && !b.faltando ? b.v : null))}`;
+}
+
+// Resultados de tipos diferentes (compra, alcance, clique no link...) não se somam: cada plataforma é repartida por tipo.
+interface Grupo { rede: Rede; tipo?: number; atual: Base; anterior: Base | null }
+const entra = (m: Map<number | undefined, Base[]>, b: Base) => m.set(b.resultado_tipo, [...(m.get(b.resultado_tipo) ?? []), b]);
+function gruposDe(p: PlataformaRel): Grupo[] {
+  const at = new Map<number | undefined, Base[]>(), an = new Map<number | undefined, Base[]>();
+  for (const c of p.campanhas) { entra(at, c.atual); if (c.anterior) entra(an, c.anterior); }
+  for (const b of p.anteriorExtra ?? []) entra(an, b);
+  return [...at].map(([tipo, bs]) => ({ rede: p.rede, tipo, atual: consolidar(bs), anterior: an.has(tipo) ? consolidar(an.get(tipo)!) : null }));
+}
+const mistura = (gs: Grupo[]) => gs.length > 1 || gs.some((g) => g.tipo === ALCANCE);
+const nomeGrupo = (g: Grupo) => (g.rede === "google" ? "conversões" : nomeTipo(g.tipo));
+const maiuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** Linha de resultado de um grupo: texto antigo quando não há mistura; com tipo no nome quando há. */
+function linhaGrupo(g: Grupo, rotulo: boolean, prefixo = ""): string | null {
+  const chave = RESULTADO[g.rede];
+  const res = g.atual[chave];
+  if (res === undefined) return null;
+  const porMil = g.tipo === ALCANCE ? 1000 : 1;
+  const cabeca = rotulo ? `${prefixo}${maiuscula(nomeGrupo(g))}: ${num(res)} no período` : `${num(res)} ${plural(res, "resultado", "resultados")} no período`;
+  if (res === 0) return rotulo ? `- ${cabeca}` : "- Nenhum resultado no período";
+  const custo = g.atual.investimento !== undefined ? (g.atual.investimento / res) * porMil : null;
+  const ant = g.anterior;
+  const custoAnt = ant && ant[chave] && ant.investimento !== undefined ? (ant.investimento / ant[chave]) * porMil : null;
+  const vRes = textoVariacao(variacao(res, ant?.[chave] ?? null));
+  const vCusto = custo === null ? "" : textoVariacao(variacao(custo, custoAnt));
+  const nomeCusto = g.tipo === ALCANCE ? "custo por 1.000 contas alcançadas" : "custo por resultado";
+  return `- ${cabeca}${vRes}${custo === null ? "" : `, ${rotulo || g.tipo === ALCANCE ? nomeCusto : "com custo por resultado"} de ${brl(custo)}${vCusto}`}`;
 }
 
 const consAnterior = (p: PlataformaRel): Base | null => {
@@ -37,18 +73,10 @@ const consAnterior = (p: PlataformaRel): Base | null => {
   return ant.length ? consolidar(ant) : null;
 };
 
-function analise(p: PlataformaRel): string | null {
-  const atual = consolidar(p.campanhas.map((c) => c.atual));
-  const ant = consAnterior(p);
-  const chave = RESULTADO[p.rede];
-  const res = atual[chave];
-  if (res === undefined) return null;
-  if (res === 0) return "- Nenhum resultado no período";
-  const custo = atual.investimento !== undefined ? atual.investimento / res : null;
-  const custoAnt = ant && ant[chave] ? (ant.investimento ?? NaN) / ant[chave] : null;
-  const vRes = textoVariacao(variacao(res, ant?.[chave] ?? null));
-  const vCusto = custo === null ? "" : textoVariacao(variacao(custo, custoAnt !== null && Number.isFinite(custoAnt) ? custoAnt : null));
-  return `- ${num(res)} ${plural(res, "resultado", "resultados")} no período${vRes}${custo === null ? "" : `, com custo por resultado de ${brl(custo)}${vCusto}`}`;
+function analise(p: PlataformaRel): string[] {
+  const gs = gruposDe(p);
+  const rotulo = mistura(gs);
+  return gs.map((g) => linhaGrupo(g, rotulo)).filter((l): l is string => !!l);
 }
 
 export function gerarRelatorio(e: EntradaRelatorio): string {
@@ -65,13 +93,14 @@ export function gerarRelatorio(e: EntradaRelatorio): string {
 
   for (const p of e.plataformas) {
     out.push(`${ICONE[p.rede]} ${NOME_REDE[p.rede].toUpperCase()}`, "");
+    const misto = new Set(p.campanhas.map((c) => c.atual.resultado_tipo).filter((t) => t !== undefined)).size > 1;
     for (const c of p.campanhas) {
       out.push(`🔹 ${c.nome}${c.desativada ? " ⏸️ (desativada)" : ""}`);
-      for (const m of p.metricas) out.push(linhaMetrica(p.rede, m, c.atual, c.anterior));
+      for (const m of p.metricas) out.push(linhaMetrica(p.rede, m, c.atual, c.anterior, misto));
       out.push("");
     }
     const a = analise(p);
-    if (a) out.push("📌 Análise", a, "");
+    if (a.length) out.push("📌 Análise", ...a, "");
     out.push(SEP, "");
   }
 
@@ -80,15 +109,25 @@ export function gerarRelatorio(e: EntradaRelatorio): string {
   const antes = e.plataformas.map((p) => consAnterior(p));
   const temAnt = antes.every((b) => b !== null);
   const invAnt = temAnt ? antes.reduce((s, b) => s + (b!.investimento ?? 0), 0) : null;
-  const res = e.plataformas.reduce((s, p) => s + (consolidar(p.campanhas.map((c) => c.atual))[RESULTADO[p.rede]] ?? 0), 0);
-  const resAnt = temAnt ? e.plataformas.reduce((s, p, i) => s + (antes[i]![RESULTADO[p.rede]] ?? 0), 0) : null;
   const curtos = e.plataformas.map((p) => CURTO[p.rede]);
   out.push("🎯 Resumo Estratégico");
   out.push(`- Investimento total de ${brl(inv)} ${e.plataformas.length > 1 ? "entre" : "em"} ${lista(curtos)}${textoVariacao(variacao(inv, invAnt))}`);
-  if (res > 0) {
-    const custo = inv / res;
-    const custoAnt = resAnt && invAnt !== null ? invAnt / resAnt : null;
-    out.push(`- ${num(res)} ${plural(res, "resultado", "resultados")} no total${textoVariacao(variacao(res, resAnt))}, custo médio de ${brl(custo)} por resultado${textoVariacao(variacao(custo, custoAnt))}`);
+  const gs = e.plataformas.map(gruposDe);
+  if (gs.every((g) => !mistura(g))) {
+    // Cada plataforma tem um só tipo de resultado: o total soma e o custo médio vale (texto aprovado).
+    const res = e.plataformas.reduce((s, p) => s + (consolidar(p.campanhas.map((c) => c.atual))[RESULTADO[p.rede]] ?? 0), 0);
+    const resAnt = temAnt ? e.plataformas.reduce((s, p, i) => s + (antes[i]![RESULTADO[p.rede]] ?? 0), 0) : null;
+    if (res > 0) {
+      const custo = inv / res;
+      const custoAnt = resAnt && invAnt !== null ? invAnt / resAnt : null;
+      out.push(`- ${num(res)} ${plural(res, "resultado", "resultados")} no total${textoVariacao(variacao(res, resAnt))}, custo médio de ${brl(custo)} por resultado${textoVariacao(variacao(custo, custoAnt))}`);
+    }
+  } else {
+    // Resultados de tipos diferentes não se somam: uma linha por tipo, com o custo só do investimento daquele tipo.
+    for (const g of gs.flat()) {
+      const l = linhaGrupo(g, true, e.plataformas.length > 1 ? `${CURTO[g.rede]} · ` : "");
+      if (l) out.push(l);
+    }
   }
 
   const contexto = bullets(e.semana);

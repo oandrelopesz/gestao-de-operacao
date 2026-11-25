@@ -1,7 +1,20 @@
 // rodar com: node --test supabase/functions/relatorios-meta/mapear.test.ts
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mapearInsights, mapearPeriodo, tiposDeAcao } from "./mapear.ts";
+import { mapearInsights, mapearPeriodo, tiposDeAcao, tipoResultado } from "./mapear.ts";
+
+test("tipo do resultado: alcance, compra, clique no link; nome repetido não soma o código; indicador novo não se mistura", () => {
+  assert.equal(tipoResultado("reach"), 1);
+  assert.equal(tipoResultado("actions:link_click"), 2);
+  assert.equal(tipoResultado("actions:omni_purchase"), 3);
+  assert.equal(tipoResultado(undefined), undefined);
+  const novo = tipoResultado("actions:coisa_nova")!;
+  assert.ok(novo >= 100 && novo === tipoResultado("actions:coisa_nova") && novo !== tipoResultado("actions:outra_coisa"));
+  const d = (v: string) => ({ campaign_name: "A", date_start: "2026-11-01", spend: "1", results: [{ indicator: "actions:omni_purchase", values: [{ value: v }] }] });
+  const [l] = mapearInsights([d("2"), d("3")], []);
+  assert.equal(l.m.resultado_tipo, 3);
+  assert.equal(l.m.resultados, 5);
+});
 
 const dia = { campaign_name: "C1", date_start: "2026-11-20", spend: "12.5", impressions: "1000", clicks: "40", inline_link_clicks: "25",
   actions: [{ action_type: "onsite_conversion.messaging_conversation_started_7d", value: "4" }, { action_type: "lead", value: "2" }] };

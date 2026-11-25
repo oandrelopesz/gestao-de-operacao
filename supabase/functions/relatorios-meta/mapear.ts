@@ -17,6 +17,26 @@ const acao = (l: Acao[] | undefined, tipos: string[]) => {
   return undefined;
 };
 
+/** Código do que a coluna "Resultados" do Gerenciador conta nesta campanha (compra, alcance, clique...). Resultados de tipos diferentes não se somam.
+ *  Tabela espelhada em src/lib/relatoriosCalculo.ts (TIPOS_RESULTADO). Indicador desconhecido vira código 100+hash: nunca se mistura com outro. */
+export function tipoResultado(indicator: string | undefined): number | undefined {
+  if (!indicator) return undefined;
+  const i = indicator.toLowerCase();
+  if (i === "reach") return 1;
+  if (i.includes("link_click")) return 2;
+  if (i.includes("purchase")) return 3;
+  if (i.includes("messaging_conversation")) return 4;
+  if (i.includes("lead")) return 5;
+  if (i.includes("profile") || i.includes("instagram")) return 6;
+  if (i.includes("landing_page")) return 7;
+  if (i.includes("video_view") || i.includes("thruplay")) return 8;
+  if (i.includes("engagement")) return 9;
+  let h = 5381;
+  for (const ch of i) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0;
+  return 100 + (h % 900);
+}
+const tipoDe = (r: { results?: { indicator?: string }[] }) => tipoResultado(r.results?.find((x) => x?.indicator)?.indicator);
+
 /** Resultado = conversa iniciada (mensagem); sem ela, lead. Leads = lead do formulário/site. */
 export function mapearInsights(rows: InsightDia[], campanhas: Campanha[]): Linha[] {
   const porNome = new Map(campanhas.map((c) => [c.name, c]));
@@ -34,6 +54,8 @@ export function mapearInsights(rows: InsightDia[], campanhas: Campanha[]): Linha
     };
     const ra = (r.results ?? []).filter((x) => x?.indicator === "reach");
     if (ra.length) m.resultados_periodo = ra.reduce((t, x) => t + n(x?.values?.[0]?.value), 0); // só vale quando o período é este dia
+    const tipo = tipoDe(r);
+    if (tipo !== undefined) m.resultado_tipo = tipo;
     // Campo próprio dos insights (não vem em `actions`); aceita número, texto ou lista [{value}].
     if (r.reach !== undefined) { m.alcance = n(r.reach); m.frequencia = n(r.frequency); } // do dia; o do período vem de mapearPeriodo
     const iv = r.instagram_profile_visits;
@@ -56,7 +78,7 @@ export function mapearInsights(rows: InsightDia[], campanhas: Campanha[]): Linha
     const k = `${l.campanha}|${l.data}`, a = juntas.get(k);
     if (!a) { juntas.set(k, l); continue; }
     delete a.m.alcance; delete a.m.frequencia; delete l.m.alcance; delete l.m.frequencia; // alcance de campanhas homônimas não se soma
-    for (const [c, v] of Object.entries(l.m)) a.m[c] = c === "desativada" ? Math.min(a.m[c] ?? 1, v) : (a.m[c] ?? 0) + v;
+    for (const [c, v] of Object.entries(l.m)) a.m[c] = c === "desativada" ? Math.min(a.m[c] ?? 1, v) : c === "resultado_tipo" ? a.m[c] ?? v : (a.m[c] ?? 0) + v;
   }
   return [...juntas.values()];
 }
@@ -84,6 +106,8 @@ export function mapearPeriodo(rows: { campaign_name: string; reach?: string; fre
       const m: Record<string, number> = { alcance: n(r.reach), frequencia: n(r.frequency) };
       const ra = (r.results ?? []).filter((x) => x?.indicator === "reach");
       if (ra.length) m.resultados_periodo = ra.reduce((t, x) => t + n(x?.values?.[0]?.value), 0); // resultado = alcance: vale o do período inteiro
+      const tipo = tipoDe(r);
+      if (tipo !== undefined) m.resultado_tipo = tipo;
       return { campanha: r.campaign_name, m };
     });
 }

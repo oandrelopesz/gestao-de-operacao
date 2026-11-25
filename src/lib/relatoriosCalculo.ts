@@ -25,10 +25,19 @@ export const CHAVES: Record<string, TipoChave> = {
   alcance: { tipo: "unica" },
   frequencia: { tipo: "unica" },
   resultados_periodo: { tipo: "unica" }, // resultado que não soma por dia (objetivo alcance): quando existe, vale no lugar de `resultados`
+  resultado_tipo: { tipo: "unica" }, // o que o "resultado" da campanha conta (ver TIPOS_RESULTADO); tipos diferentes não se somam
   seguidores: { tipo: "unica" },
   orcamento: { tipo: "unica" },
   desativada: { tipo: "unica" }, // 1 = campanha desativada/pausada hoje (status vem da plataforma, vale o do último dia do período)
 };
+
+/** Códigos gravados em `resultado_tipo` pela função relatorios-meta (tipoResultado). Código fora da tabela = "resultados". */
+export const ALCANCE = 1;
+export const TIPOS_RESULTADO: Record<number, string> = {
+  1: "contas alcançadas", 2: "cliques no link", 3: "compras", 4: "conversas iniciadas", 5: "leads",
+  6: "visitas ao perfil", 7: "visualizações da página de destino", 8: "visualizações de vídeo", 9: "engajamentos",
+};
+export const nomeTipo = (t: number | undefined) => (t === undefined ? "resultados" : TIPOS_RESULTADO[t] ?? "resultados");
 
 /** Uma métrica ou é lida de uma chave (`chave`) ou é razão `num / den * escala`. */
 export interface MetricaDef { fmt: Formato; chave?: string; num?: string; den?: string; escala?: number }
@@ -147,7 +156,9 @@ export function calcular(def: MetricaDef, base: Base): { v: number | null; falta
   const d = base[def.den!];
   if (n === undefined || d === undefined) return { v: null, faltando: true };
   if (d === 0) return { v: null, faltando: false };
-  return { v: (n / d) * (def.escala ?? 1), faltando: false };
+  // Campanha de alcance: o Gerenciador mostra o custo por 1.000 contas alcançadas, não por conta.
+  const porMil = def.num === "investimento" && def.den === "resultados" && base.resultado_tipo === ALCANCE;
+  return { v: (n / d) * (def.escala ?? 1) * (porMil ? 1000 : 1), faltando: false };
 }
 
 const nf = (casas: number) => new Intl.NumberFormat("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });

@@ -7,6 +7,25 @@ const base = {
   semana: "Saldo reposto na terça", acoes: ["Repor saldo do Google"],
 };
 
+test("resultados de tipos diferentes não se somam: compra, clique no link e alcance viram linhas separadas", () => {
+  const meta = (nome: string, tipo: number, resultados: number, investimento: number) => ({
+    nome, atual: { investimento, resultados, resultado_tipo: tipo }, anterior: null,
+  });
+  const texto = gerarRelatorio({
+    ...base, acoes: [], semana: "",
+    plataformas: [{
+      rede: "meta", metricas: ["Resultado", "Custo por resultado", "Investimento"],
+      campanhas: [meta("Venda", 3, 64, 2500), meta("iFood", 2, 1541, 618), meta("Marca", 1, 18396, 31.13)],
+    }],
+  });
+  assert.match(texto, /Resultado \(compras\): 64/);
+  assert.match(texto, /Custo por 1\.000 contas alcançadas: R\$ 1,69/); // 31,13 / 18.396 * 1000, como o Gerenciador
+  assert.match(texto, /- Compras: 64 no período, custo por resultado de R\$ 39,06/);
+  assert.match(texto, /- Cliques no link: 1\.541 no período, custo por resultado de R\$ 0,40/);
+  assert.match(texto, /- Contas alcançadas: 18\.396 no período, custo por 1\.000 contas alcançadas de R\$ 1,69/);
+  assert.doesNotMatch(texto, /20\.001|custo médio/); // nunca a soma de tipos diferentes
+});
+
 test("relatório do Google com uma campanha, análise, resumo, contexto e ações", () => {
   const texto = gerarRelatorio({
     ...base,
