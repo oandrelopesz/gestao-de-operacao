@@ -16,6 +16,27 @@ test("sem conversa, lead vira resultado; campanha ativa", () => {
   assert.equal(l.m.desativada, 0);
   assert.equal("orcamento" in l.m, false);
 });
+test("results do Insights vira o resultado (compra, não só mensagem); linha sem results vale 0", () => {
+  const compra = { ...dia, results: [{ indicator: "actions:omni_purchase", values: [{ value: "54" }] }] };
+  const sem = { ...dia, campaign_name: "C2" };
+  const ls = mapearInsights([compra, sem], []);
+  assert.equal(ls[0].m.resultados, 54);
+  assert.equal(ls[1].m.resultados, 0);
+  assert.equal(mapearInsights([dia], [])[0].m.resultados, 4); // sem o campo em nenhuma linha: regra antiga
+});
+test("resultado = alcance não soma por dia: o do período vem em resultados_periodo", () => {
+  const reach = { ...dia, results: [{ indicator: "reach", values: [{ value: "900" }] }] };
+  const [l] = mapearInsights([reach], []);
+  assert.equal(l.m.resultados, 0);
+  assert.equal(l.m.resultados_periodo, 900);
+  const [p] = mapearPeriodo([{ campaign_name: "A", reach: "1500", frequency: "2", results: [{ indicator: "reach", values: [{ value: "1500" }] }] }]);
+  assert.equal(p.m.resultados_periodo, 1500);
+  assert.equal("resultados_periodo" in mapearPeriodo([{ campaign_name: "B", reach: "5" }])[0].m, false);
+});
+test("sem orçamento diário, usa o vitalício (coluna Orçamento do Gerenciador)", () => {
+  assert.equal(mapearInsights([dia], [{ name: "C1", lifetime_budget: "100000" }])[0].m.orcamento, 1000);
+  assert.equal(mapearInsights([dia], [{ name: "C1", daily_budget: "6600", lifetime_budget: "100000" }])[0].m.orcamento, 66);
+});
 test("sem ações: zeros, sem valor_conversao", () => {
   const [l] = mapearInsights([{ campaign_name: "C2", date_start: "2026-11-20" }], []);
   assert.equal(l.m.resultados, 0);

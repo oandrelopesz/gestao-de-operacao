@@ -6,8 +6,9 @@ export type Acao = { action_type: string; value: string };
 export interface InsightDia {
   campaign_name: string; date_start: string; spend?: string; impressions?: string; clicks?: string;
   inline_link_clicks?: string; instagram_profile_visits?: unknown; reach?: string; frequency?: string; actions?: Acao[]; action_values?: Acao[];
+  results?: { indicator?: string; values?: { value?: string }[] }[];
 }
-export interface Campanha { name: string; effective_status?: string; daily_budget?: string }
+export interface Campanha { name: string; effective_status?: string; daily_budget?: string; lifetime_budget?: string }
 export type Linha = { campanha: string; data: string; m: Record<string, number> };
 
 const n = (v: unknown) => { const x = Number(v); return Number.isFinite(x) && x >= 0 ? x : 0; };
@@ -19,13 +20,20 @@ const acao = (l: Acao[] | undefined, tipos: string[]) => {
 /** Resultado = conversa iniciada (mensagem); sem ela, lead. Leads = lead do formulário/site. */
 export function mapearInsights(rows: InsightDia[], campanhas: Campanha[]): Linha[] {
   const porNome = new Map(campanhas.map((c) => [c.name, c]));
+  // Campo `results` do Insights = a coluna "Resultados" do Gerenciador, qualquer que seja o objetivo (mensagem, lead, compra...).
+  // Se a Meta devolveu o campo em alguma linha, as sem ele têm 0 resultado; se não devolveu em nenhuma, cai na regra antiga.
+  const comResults = rows.some((r) => r.results !== undefined);
+  // Resultado "alcance" (campanha de reconhecimento) não soma por dia: o do período vem de mapearPeriodo.
+  const dosResults = (r: InsightDia) => (r.results ?? []).reduce((t, x) => t + (x?.indicator === "reach" ? 0 : n(x?.values?.[0]?.value)), 0);
   const linhas = rows.map((r) => {
     const conversa = acao(r.actions, ["onsite_conversion.messaging_conversation_started_7d"]);
     const lead = acao(r.actions, ["lead", "onsite_conversion.lead_grouped"]);
     const m: Record<string, number> = {
       investimento: n(r.spend), impressoes: n(r.impressions), cliques: n(r.clicks), cliques_link: n(r.inline_link_clicks),
-      resultados: conversa ?? lead ?? 0, leads: lead ?? 0,
+      resultados: comResults ? dosResults(r) : conversa ?? lead ?? 0, leads: lead ?? 0,
     };
+    const ra = (r.results ?? []).filter((x) => x?.indicator === "reach");
+    if (ra.length) m.resultados_periodo = ra.reduce((t, x) => t + n(x?.values?.[0]?.value), 0); // só vale quando o período é este dia
     // Campo próprio dos insights (não vem em `actions`); aceita número, texto ou lista [{value}].
     if (r.reach !== undefined) { m.alcance = n(r.reach); m.frequencia = n(r.frequency); } // do dia; o do período vem de mapearPeriodo
     const iv = r.instagram_profile_visits;
@@ -36,7 +44,9 @@ export function mapearInsights(rows: InsightDia[], campanhas: Campanha[]): Linha
     const c = porNome.get(r.campaign_name);
     if (c) {
       m.desativada = c.effective_status === "ACTIVE" ? 0 : 1;
-      if (c.daily_budget && n(c.daily_budget) > 0) m.orcamento = n(c.daily_budget) / 100; // vem em centavos
+      // Em centavos. Sem orçamento diário, o Gerenciador mostra o vitalício ("Total") na mesma coluna.
+      const orc = n(c.daily_budget) > 0 ? n(c.daily_budget) : n(c.lifetime_budget);
+      if (orc > 0) m.orcamento = orc / 100;
     }
     return { campanha: r.campaign_name, data: r.date_start, m };
   });
@@ -66,9 +76,14 @@ export function valoresDeAcao(rows: InsightDia[], re: RegExp): Record<string, nu
 }
 
 /** Alcance e frequência do período inteiro, por campanha (a Meta calcula sem repetir pessoas; alcance diário somado dá número maior). Nome repetido fica de fora. */
-export function mapearPeriodo(rows: { campaign_name: string; reach?: string; frequency?: string }[]): { campanha: string; m: Record<string, number> }[] {
+export function mapearPeriodo(rows: { campaign_name: string; reach?: string; frequency?: string; results?: InsightDia["results"] }[]): { campanha: string; m: Record<string, number> }[] {
   const cont = new Map<string, number>();
   for (const r of rows) cont.set(r.campaign_name, (cont.get(r.campaign_name) ?? 0) + 1);
   return rows.filter((r) => cont.get(r.campaign_name) === 1 && r.reach !== undefined)
-    .map((r) => ({ campanha: r.campaign_name, m: { alcance: n(r.reach), frequencia: n(r.frequency) } }));
+    .map((r) => {
+      const m: Record<string, number> = { alcance: n(r.reach), frequencia: n(r.frequency) };
+      const ra = (r.results ?? []).filter((x) => x?.indicator === "reach");
+      if (ra.length) m.resultados_periodo = ra.reduce((t, x) => t + n(x?.values?.[0]?.value), 0); // resultado = alcance: vale o do período inteiro
+      return { campanha: r.campaign_name, m };
+    });
 }

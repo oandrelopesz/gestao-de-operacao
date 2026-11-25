@@ -101,6 +101,15 @@ test("ajuste substitui o total e tudo que depende dele recalcula", () => {
   assert.equal(camps.C1.conversoes, 3); // não muda o original
 });
 
+test("resultado = alcance: semana usa o da linha fechada, dia único usa o do dia, nunca a soma dos dias", () => {
+  const d = (data: string, v: number) => ({ data, m: { investimento: 1, resultados: 0, resultados_periodo: v } });
+  const dias = [d("2026-11-01", 100), d("2026-11-02", 90)];
+  assert.equal(agregar(dias, "2026-11-01", "2026-11-02").resultados, 0); // sem linha fechada: não inventa soma
+  assert.equal(agregar(dias, "2026-11-02", "2026-11-02").resultados, 90);
+  const fechada = { data: "2026-11-01", data_fim: "2026-11-02", m: { resultados_periodo: 150 } };
+  assert.equal(agregar([...dias, fechada], "2026-11-01", "2026-11-02").resultados, 150);
+  assert.equal("resultados_periodo" in agregar([...dias, fechada], "2026-11-01", "2026-11-02"), false);
+});
 test("alcance do dia não vale para a semana; linha fechada do período vale; dia único usa o do dia", () => {
   const dias = [{ data: "2026-11-01", m: { investimento: 1, alcance: 100, frequencia: 2 } }, { data: "2026-11-02", m: { investimento: 1, alcance: 90, frequencia: 2 } }];
   assert.equal(agregar(dias, "2026-11-01", "2026-11-02").alcance, undefined);

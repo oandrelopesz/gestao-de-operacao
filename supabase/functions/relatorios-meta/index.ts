@@ -92,8 +92,8 @@ Deno.serve(async (req) => {
             const [insights, campanhas] = await Promise.all([
               pegar<InsightDia>(token, `${act}/insights`, {
                 level: "campaign", time_increment: "1", time_range: JSON.stringify({ since: dia(desde), until: dia(ate) }),
-                fields: "campaign_name,spend,impressions,clicks,inline_link_clicks,instagram_profile_visits,reach,frequency,actions,action_values" }),
-              pegar<Campanha>(token, `${act}/campaigns`, { fields: "name,effective_status,daily_budget" }),
+                fields: "campaign_name,spend,impressions,clicks,inline_link_clicks,instagram_profile_visits,reach,frequency,results,actions,action_values" }),
+              pegar<Campanha>(token, `${act}/campaigns`, { fields: "name,effective_status,daily_budget,lifetime_budget" }),
             ]);
             const agora = new Date().toISOString();
             const rows = mapearInsights(insights, campanhas).map((l) => ({ conta: c.id, campanha: l.campanha, data: l.data, data_fim: l.data, m: l.m, atualizado_em: agora }));
@@ -104,16 +104,26 @@ Deno.serve(async (req) => {
             // Alcance e frequência de cada período pedido (linha fechada data..data_fim; dia único já vem na linha do dia).
             let periodosGravados = 0;
             for (const [ini, fim] of periodos) {
-              const lin = mapearPeriodo(await pegar<{ campaign_name: string; reach?: string; frequency?: string }>(token, `${act}/insights`, {
-                level: "campaign", time_range: JSON.stringify({ since: ini, until: fim }), fields: "campaign_name,reach,frequency" }));
+              const lin = mapearPeriodo(await pegar<Parameters<typeof mapearPeriodo>[0][number]>(token, `${act}/insights`, {
+                level: "campaign", time_range: JSON.stringify({ since: ini, until: fim }), fields: "campaign_name,reach,frequency,results" }));
               if (!lin.length) continue;
               const { error: e } = await sb.from("relatorios_metricas_dia").upsert(
                 lin.map((l) => ({ conta: c.id, campanha: l.campanha, data: ini, data_fim: fim, m: l.m, atualizado_em: agora })), { onConflict: "conta,campanha,data,data_fim" });
               if (e) throw new ErroMeta(e.message);
               periodosGravados++;
             }
+            // Diagnóstico: testa campos de insights pelo nome (um por chamada) para achar de onde vem "Seguidores no Instagram".
+            const sondas: Record<string, unknown> = {};
+            if (corpo.diagnostico && Array.isArray(corpo.campos_extra) && /matheus/i.test(c.conta_nome)) {
+              for (const f of corpo.campos_extra.slice(0, 8).filter((x: unknown) => typeof x === "string" && /^[a-z_]+$/.test(x as string))) {
+                try {
+                  const r = await pegar<Record<string, unknown>>(token, `${act}/insights`, { level: "campaign", time_range: JSON.stringify({ since: dia(desde), until: dia(ate) }), fields: `campaign_name,${f}` });
+                  sondas[f] = r.map((x) => `${x.campaign_name}=${JSON.stringify(x[f])}`).join(" | ").slice(0, 400);
+                } catch (e) { sondas[f] = `ERRO ${(e as Error).message.slice(0, 160)}`; }
+              }
+            }
             await sb.from("relatorios_contas").update({ ultimo_envio: agora }).eq("id", c.id);
-            resultado.push({ bm, conta: c.conta_nome, ok: true, linhas: rows.length, periodos: periodosGravados, tipos_de_acao: tiposDeAcao(insights), ...(corpo.diagnostico ? { valores: valoresDeAcao(insights, /follow|like|instagram/i) } : {}) });
+            resultado.push({ bm, conta: c.conta_nome, ok: true, linhas: rows.length, periodos: periodosGravados, tipos_de_acao: tiposDeAcao(insights), ...(corpo.diagnostico ? { valores: valoresDeAcao(insights, /follow|like|instagram/i), sondas } : {}) });
           } catch (e) { resultado.push({ bm, conta: c.conta_nome, ok: false, erro: (e as Error).message }); }
         }
       }

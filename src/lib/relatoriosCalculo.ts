@@ -24,6 +24,7 @@ export const CHAVES: Record<string, TipoChave> = {
   parcela_impressoes: { tipo: "pesada", peso: "impressoes" }, // ponytail: ponderar por impressões aproxima a parcela; o exato pede impressões elegíveis
   alcance: { tipo: "unica" },
   frequencia: { tipo: "unica" },
+  resultados_periodo: { tipo: "unica" }, // resultado que não soma por dia (objetivo alcance): quando existe, vale no lugar de `resultados`
   seguidores: { tipo: "unica" },
   orcamento: { tipo: "unica" },
   desativada: { tipo: "unica" }, // 1 = campanha desativada/pausada hoje (status vem da plataforma, vale o do último dia do período)
@@ -89,7 +90,7 @@ export interface Linha { data: string; data_fim?: string | null; m: Base }
 const agregada = (l: Linha) => !!l.data_fim && l.data_fim !== l.data;
 
 /** Soma as linhas de um período (ISO yyyy-mm-dd, inclusive). Linha agregada (CSV sem dia) só conta se cobre exatamente o período. */
-const POR_PERIODO = new Set(["alcance", "frequencia"]); // só valem para o período inteiro: o do dia não representa uma semana
+const POR_PERIODO = new Set(["alcance", "frequencia", "resultados_periodo"]); // só valem para o período inteiro: o do dia não representa uma semana
 export function agregar(linhas: Linha[], ini: string, fim: string): Base {
   const out: Base = {};
   const pond: Base = {};
@@ -113,6 +114,7 @@ export function agregar(linhas: Linha[], ini: string, fim: string): Base {
     }
   }
   for (const k of Object.keys(pond)) if (pesos[k] > 0) out[k] = pond[k] / pesos[k];
+  if (out.resultados_periodo !== undefined) { out.resultados = out.resultados_periodo; delete out.resultados_periodo; }
   return out;
 }
 
