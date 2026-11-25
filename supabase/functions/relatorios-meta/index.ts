@@ -2,10 +2,10 @@
 // Meta Ads só leitura (ads_read) para os Relatórios. Único lugar do sistema que chama a Graph API para isso.
 // Token por BM em secrets (nome em relatorios_meta_bms.secret). O token nunca sai desta função: nem na resposta, nem em erro.
 // POST { acao: "validar", bm?: string }               lista as contas que cada token enxerga e registra em relatorios_contas
-// POST { acao: "sincronizar", dias?: 1..62, bm?: string }  grava campanha x dia das contas ligadas a cliente (padrão 7 dias)
+// POST { acao: "sincronizar", dias?: 1..62, bm?: string, periodos?: [[ini,fim],..] }  grava (e, em `periodos`, alcance do período fechado) campanha x dia das contas ligadas a cliente (padrão 7 dias)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.21.0";
 import { acessoLiberado } from "../_comum/acesso.ts";
-import { type Campanha, type InsightDia, mapearInsights, tiposDeAcao } from "./mapear.ts";
+import { type Campanha, type InsightDia, mapearInsights, mapearPeriodo, tiposDeAcao } from "./mapear.ts";
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const API = `https://graph.facebook.com/${Deno.env.get("META_API_VERSION") || "v24.0"}`;
@@ -71,6 +71,9 @@ Deno.serve(async (req) => {
           { onConflict: "plataforma,conta_id" }); // não toca cliente_id nem ativa
         resultado.push({ bm, ok: !error, erro: error?.message, contas: contas.map((c) => ({ conta_id: c.account_id, nome: c.name, status: c.account_status, moeda: c.currency })) });
       } else {
+        const iso = /^\d{4}-\d{2}-\d{2}$/;
+        const periodos: [string, string][] = (Array.isArray(corpo.periodos) ? corpo.periodos : []).slice(0, 4)
+          .filter((p: unknown) => Array.isArray(p) && iso.test(p[0]) && iso.test(p[1]) && p[0] < p[1]) as [string, string][];
         const dias = Math.min(62, Math.max(1, Number(corpo.dias) || 7));
         const ate = new Date(Date.now() - 86400000); // até ontem, como o script do Google
         const desde = new Date(ate.getTime() - (dias - 1) * 86400000);
@@ -83,7 +86,7 @@ Deno.serve(async (req) => {
             const [insights, campanhas] = await Promise.all([
               pegar<InsightDia>(token, `${act}/insights`, {
                 level: "campaign", time_increment: "1", time_range: JSON.stringify({ since: dia(desde), until: dia(ate) }),
-                fields: "campaign_name,spend,impressions,clicks,inline_link_clicks,instagram_profile_visits,actions,action_values" }),
+                fields: "campaign_name,spend,impressions,clicks,inline_link_clicks,instagram_profile_visits,reach,frequency,actions,action_values" }),
               pegar<Campanha>(token, `${act}/campaigns`, { fields: "name,effective_status,daily_budget" }),
             ]);
             const agora = new Date().toISOString();
@@ -92,8 +95,19 @@ Deno.serve(async (req) => {
               const { error: e } = await sb.from("relatorios_metricas_dia").upsert(rows.slice(i, i + 500), { onConflict: "conta,campanha,data,data_fim" });
               if (e) throw new ErroMeta(e.message);
             }
+            // Alcance e frequência de cada período pedido (linha fechada data..data_fim; dia único já vem na linha do dia).
+            let periodosGravados = 0;
+            for (const [ini, fim] of periodos) {
+              const lin = mapearPeriodo(await pegar<{ campaign_name: string; reach?: string; frequency?: string }>(token, `${act}/insights`, {
+                level: "campaign", time_range: JSON.stringify({ since: ini, until: fim }), fields: "campaign_name,reach,frequency" }));
+              if (!lin.length) continue;
+              const { error: e } = await sb.from("relatorios_metricas_dia").upsert(
+                lin.map((l) => ({ conta: c.id, campanha: l.campanha, data: ini, data_fim: fim, m: l.m, atualizado_em: agora })), { onConflict: "conta,campanha,data,data_fim" });
+              if (e) throw new ErroMeta(e.message);
+              periodosGravados++;
+            }
             await sb.from("relatorios_contas").update({ ultimo_envio: agora }).eq("id", c.id);
-            resultado.push({ bm, conta: c.conta_nome, ok: true, linhas: rows.length, tipos_de_acao: tiposDeAcao(insights) });
+            resultado.push({ bm, conta: c.conta_nome, ok: true, linhas: rows.length, periodos: periodosGravados, tipos_de_acao: tiposDeAcao(insights) });
           } catch (e) { resultado.push({ bm, conta: c.conta_nome, ok: false, erro: (e as Error).message }); }
         }
       }

@@ -217,7 +217,7 @@ export function DetalheCliente({ cliente, agencia, contas, templates, uso, seman
                     return (
                       <tr key={m} className="border-b last:border-0">
                         <td className="py-1.5">{m}</td>
-                        <td>{!def || a.faltando ? <span className="text-muted-foreground">{p.rede === "google" ? "sem dado" : "não veio no CSV"}</span> : formatar(a.v, def.fmt)}</td>
+                        <td>{!def || a.faltando ? <span className="text-muted-foreground">sem dado</span> : formatar(a.v, def.fmt)}</td>
                         <td className={v === null ? "text-muted-foreground" : v < 0 ? "text-red-600" : "text-emerald-600"}>{v === null ? "—" : textoVariacao(v).trim().replace(/[()]/g, "")}</td>
                       </tr>
                     );

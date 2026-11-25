@@ -8,8 +8,8 @@ test("atalhos", () => {
   assert.deepEqual(intervaloAtalho("Hoje", HOJE), [HOJE, HOJE]);
   assert.deepEqual(intervaloAtalho("Ontem", HOJE), ["2026-11-23", "2026-11-23"]);
   assert.deepEqual(intervaloAtalho("Hoje e ontem", HOJE), ["2026-11-23", HOJE]);
-  assert.deepEqual(intervaloAtalho("Últimos 7 dias", HOJE), ["2026-11-18", HOJE]);
-  assert.deepEqual(intervaloAtalho("Últimos 30 dias", HOJE), ["2026-10-26", HOJE]);
+  assert.deepEqual(intervaloAtalho("Últimos 7 dias", HOJE), ["2026-11-17", "2026-11-23"]);
+  assert.deepEqual(intervaloAtalho("Últimos 30 dias", HOJE), ["2026-10-25", "2026-11-23"]);
   assert.deepEqual(intervaloAtalho("Este mês", HOJE), ["2026-11-01", HOJE]);
   assert.deepEqual(intervaloAtalho("Mês passado", HOJE), ["2026-10-01", "2026-10-31"]);
   assert.deepEqual(intervaloAtalho("Mês passado", "2026-01-15"), ["2025-12-01", "2025-12-31"]);

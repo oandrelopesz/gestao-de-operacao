@@ -5,7 +5,7 @@
 export type Acao = { action_type: string; value: string };
 export interface InsightDia {
   campaign_name: string; date_start: string; spend?: string; impressions?: string; clicks?: string;
-  inline_link_clicks?: string; instagram_profile_visits?: unknown; actions?: Acao[]; action_values?: Acao[];
+  inline_link_clicks?: string; instagram_profile_visits?: unknown; reach?: string; frequency?: string; actions?: Acao[]; action_values?: Acao[];
 }
 export interface Campanha { name: string; effective_status?: string; daily_budget?: string }
 export type Linha = { campanha: string; data: string; m: Record<string, number> };
@@ -27,6 +27,7 @@ export function mapearInsights(rows: InsightDia[], campanhas: Campanha[]): Linha
       resultados: conversa ?? lead ?? 0, leads: lead ?? 0,
     };
     // Campo próprio dos insights (não vem em `actions`); aceita número, texto ou lista [{value}].
+    if (r.reach !== undefined) { m.alcance = n(r.reach); m.frequencia = n(r.frequency); } // do dia; o do período vem de mapearPeriodo
     const iv = r.instagram_profile_visits;
     const visitas = Array.isArray(iv) ? iv.reduce((t, x) => t + n((x as { value?: unknown })?.value), 0) : iv === undefined ? undefined : n(iv);
     if (visitas !== undefined) m.visitas_perfil = visitas;
@@ -44,6 +45,7 @@ export function mapearInsights(rows: InsightDia[], campanhas: Campanha[]): Linha
   for (const l of linhas) {
     const k = `${l.campanha}|${l.data}`, a = juntas.get(k);
     if (!a) { juntas.set(k, l); continue; }
+    delete a.m.alcance; delete a.m.frequencia; delete l.m.alcance; delete l.m.frequencia; // alcance de campanhas homônimas não se soma
     for (const [c, v] of Object.entries(l.m)) a.m[c] = c === "desativada" ? Math.min(a.m[c] ?? 1, v) : (a.m[c] ?? 0) + v;
   }
   return [...juntas.values()];
@@ -54,4 +56,12 @@ export function tiposDeAcao(rows: InsightDia[]): Record<string, number> {
   const out: Record<string, number> = {};
   for (const r of rows) for (const a of r.actions ?? []) out[a.action_type] = (out[a.action_type] ?? 0) + 1;
   return out;
+}
+
+/** Alcance e frequência do período inteiro, por campanha (a Meta calcula sem repetir pessoas; alcance diário somado dá número maior). Nome repetido fica de fora. */
+export function mapearPeriodo(rows: { campaign_name: string; reach?: string; frequency?: string }[]): { campanha: string; m: Record<string, number> }[] {
+  const cont = new Map<string, number>();
+  for (const r of rows) cont.set(r.campaign_name, (cont.get(r.campaign_name) ?? 0) + 1);
+  return rows.filter((r) => cont.get(r.campaign_name) === 1 && r.reach !== undefined)
+    .map((r) => ({ campanha: r.campaign_name, m: { alcance: n(r.reach), frequencia: n(r.frequency) } }));
 }

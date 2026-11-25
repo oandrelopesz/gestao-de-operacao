@@ -26,7 +26,7 @@ function linhaMetrica(rede: Rede, nome: string, atual: Base, anterior: Base | nu
   const def = METRICAS[rede][nome];
   if (!def) return `${nome}: sem dado`;
   const a = calcular(def, atual);
-  if (a.faltando) return `${nome}: ${rede === "google" ? "sem dado" : "não veio no CSV"}`;
+  if (a.faltando) return `${nome}: sem dado`;
   const b = anterior ? calcular(def, anterior) : null;
   return `${nome}: ${formatar(a.v, def.fmt)}${textoVariacao(variacao(a.v, b && !b.faltando ? b.v : null))}`;
 }

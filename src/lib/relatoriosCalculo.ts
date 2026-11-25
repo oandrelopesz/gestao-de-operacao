@@ -89,6 +89,7 @@ export interface Linha { data: string; data_fim?: string | null; m: Base }
 const agregada = (l: Linha) => !!l.data_fim && l.data_fim !== l.data;
 
 /** Soma as linhas de um período (ISO yyyy-mm-dd, inclusive). Linha agregada (CSV sem dia) só conta se cobre exatamente o período. */
+const POR_PERIODO = new Set(["alcance", "frequencia"]); // só valem para o período inteiro: o do dia não representa uma semana
 export function agregar(linhas: Linha[], ini: string, fim: string): Base {
   const out: Base = {};
   const pond: Base = {};
@@ -100,6 +101,7 @@ export function agregar(linhas: Linha[], ini: string, fim: string): Base {
     for (const [k, v] of Object.entries(l.m)) {
       const c = CHAVES[k];
       if (!c || typeof v !== "number" || !Number.isFinite(v)) continue;
+      if (POR_PERIODO.has(k) && !agreg && ini !== fim) continue;
       if (c.tipo === "soma") out[k] = (out[k] ?? 0) + v;
       else if (c.tipo === "pesada") {
         const p = l.m[c.peso];

@@ -99,7 +99,7 @@ function RelatoriosPage() {
   const sincronizar = async () => {
     setSincronizando(true);
     try {
-      const r = await sincronizarMeta();
+      const r = await sincronizarMeta([[periodo.ini, periodo.fim], [compIni, compFim]]);
       await recarregar();
       if (r.erros.length) toast.error(`Meta: ${r.erros.length} com erro. ${r.erros.join(" | ")}`, { duration: 15000 });
       else toast.success(`Meta sincronizada: ${r.contas} ${r.contas === 1 ? "conta" : "contas"}, ${r.linhas} linhas.`);

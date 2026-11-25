@@ -25,14 +25,15 @@ export function segundaDe(s: string): string {
 export const ATALHOS = ["Hoje", "Ontem", "Hoje e ontem", "Últimos 7 dias", "Últimos 30 dias", "Este mês", "Mês passado"] as const;
 export type Atalho = (typeof ATALHOS)[number];
 
+/** 7 e 30 dias terminam ONTEM (o dia de hoje ainda está aberto e a plataforma ainda atribui resultados a ele). */
 export function intervaloAtalho(a: Atalho, hoje: string): [string, string] {
   const mes = `${hoje.slice(0, 8)}01`;
   switch (a) {
     case "Hoje": return [hoje, hoje];
     case "Ontem": return [addDias(hoje, -1), addDias(hoje, -1)];
     case "Hoje e ontem": return [addDias(hoje, -1), hoje];
-    case "Últimos 7 dias": return [addDias(hoje, -6), hoje];
-    case "Últimos 30 dias": return [addDias(hoje, -29), hoje];
+    case "Últimos 7 dias": return [addDias(hoje, -7), addDias(hoje, -1)];
+    case "Últimos 30 dias": return [addDias(hoje, -30), addDias(hoje, -1)];
     case "Este mês": return [mes, hoje];
     case "Mês passado": return [addMeses(mes, -1), addDias(mes, -1)];
   }

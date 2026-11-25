@@ -63,7 +63,7 @@ test("duas plataformas: um bloco por campanha, nada soma entre campanhas, resumo
   assert.match(texto, /📍 Google Ads e Meta Ads/);
   assert.match(texto, /🔹 G1\nInvestimento: R\$ 100,00\n/);
   assert.match(texto, /🔹 G2\nInvestimento: R\$ 50,00\n/);
-  assert.match(texto, /Alcance: não veio no CSV\nResultado: 3\n/);
+  assert.match(texto, /Alcance: sem dado\nResultado: 3\n/);
   assert.match(texto, /- Investimento total de R\$ 300,00 entre Google e Meta\n/);
   assert.match(texto, /- 6 resultados no total, custo médio de R\$ 50,00 por resultado/);
   assert.doesNotMatch(texto, /Contexto da semana|Recomendações/); // vazios não aparecem

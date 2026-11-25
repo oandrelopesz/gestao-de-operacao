@@ -40,7 +40,7 @@ test("alcance diário não soma: só vem de linha agregada", () => {
   const linhas = [dia("2026-11-18", { investimento: 10, alcance: 100 }), dia("2026-11-19", { investimento: 10, alcance: 100 })];
   const b = agregar(linhas, "2026-11-18", "2026-11-19");
   assert.equal(b.investimento, 20);
-  assert.equal(b.alcance, 100); // última linha única; o CSV diário nunca grava alcance (ver relatoriosCsv)
+  assert.equal(b.alcance, undefined); // alcance de um dia não representa o período: sem linha fechada fica "sem dado"
 });
 
 test("consolidar soma o somável, pondera a parcela e descarta chaves únicas", () => {
@@ -99,4 +99,13 @@ test("ajuste substitui o total e tudo que depende dele recalcula", () => {
   assert.equal(total.conversoes, 8);
   assert.equal(calcular(METRICAS.google["Custo por conversão"], total).v, 300 / 8);
   assert.equal(camps.C1.conversoes, 3); // não muda o original
+});
+
+test("alcance do dia não vale para a semana; linha fechada do período vale; dia único usa o do dia", () => {
+  const dias = [{ data: "2026-11-01", m: { investimento: 1, alcance: 100, frequencia: 2 } }, { data: "2026-11-02", m: { investimento: 1, alcance: 90, frequencia: 2 } }];
+  assert.equal(agregar(dias, "2026-11-01", "2026-11-02").alcance, undefined);
+  assert.equal(agregar(dias, "2026-11-02", "2026-11-02").alcance, 90);
+  const fechada = { data: "2026-11-01", data_fim: "2026-11-02", m: { alcance: 150, frequencia: 1.3 } };
+  const b = agregar([...dias, fechada], "2026-11-01", "2026-11-02");
+  assert.deepEqual([b.alcance, b.frequencia, b.investimento], [150, 1.3, 2]);
 });
