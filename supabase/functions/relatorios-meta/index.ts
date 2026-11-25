@@ -1,0 +1,97 @@
+// supabase/functions/relatorios-meta/index.ts
+// Meta Ads só leitura (ads_read) para os Relatórios. Único lugar do sistema que chama a Graph API para isso.
+// Token por BM em secrets (nome em relatorios_meta_bms.secret). O token nunca sai desta função: nem na resposta, nem em erro.
+// POST { acao: "validar", bm?: string }               lista as contas que cada token enxerga e registra em relatorios_contas
+// POST { acao: "sincronizar", dias?: 1..62, bm?: string }  grava campanha x dia das contas ligadas a cliente (padrão 7 dias)
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.21.0";
+import { acessoLiberado } from "../_comum/acesso.ts";
+import { type Campanha, type InsightDia, mapearInsights, tiposDeAcao } from "./mapear.ts";
+
+const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+const API = `https://graph.facebook.com/${Deno.env.get("META_API_VERSION") || "v24.0"}`;
+const json = (status: number, corpo: unknown) =>
+  new Response(JSON.stringify(corpo), { status, headers: { "Content-Type": "application/json; charset=utf-8" } });
+
+class ErroMeta extends Error {}
+
+/** GET com token no cabeçalho, paginando pelo cursor `after` (o paging.next carrega o token na URL, por isso não é usado). */
+async function pegar<T>(token: string, caminho: string, params: Record<string, string>): Promise<T[]> {
+  const out: T[] = [];
+  let after = "";
+  for (let pag = 0; pag < 40; pag++) {
+    const q = new URLSearchParams({ limit: "500", ...params, ...(after ? { after } : {}) });
+    let r: Response | undefined;
+    for (let t = 0; t < 3; t++) { // ponytail: 3 tentativas fixas em 429/5xx; backoff por código de limite da Meta só se aparecer
+      r = await fetch(`${API}/${caminho}?${q}`, { headers: { Authorization: `Bearer ${token}` } });
+      if (r.status !== 429 && r.status < 500) break;
+      await new Promise((ok) => setTimeout(ok, 1500 * (t + 1)));
+    }
+    const corpo = await r!.json().catch(() => ({}));
+    if (!r!.ok) {
+      const e = corpo?.error ?? {};
+      throw new ErroMeta(`Meta ${r!.status} código ${e.code ?? "?"}: ${String(e.message ?? "sem detalhe").split(token).join("***")}`);
+    }
+    out.push(...(corpo.data ?? []));
+    after = corpo.paging?.cursors?.after && corpo.paging?.next ? corpo.paging.cursors.after : "";
+    if (!after) break;
+  }
+  return out;
+}
+
+const dia = (d: Date) => d.toISOString().slice(0, 10);
+
+Deno.serve(async (req) => {
+  if (req.method !== "POST") return json(405, { ok: false, erro: "use POST" });
+  if (!(await acessoLiberado(req))) return json(401, { ok: false, erro: "acesso negado" });
+  const corpo = await req.json().catch(() => ({}));
+  const acao = corpo?.acao;
+  if (acao !== "validar" && acao !== "sincronizar") return json(400, { ok: false, erro: "acao: validar ou sincronizar" });
+
+  let q = sb.from("relatorios_meta_bms").select("bm,secret").eq("ativa", true);
+  if (typeof corpo.bm === "string") q = q.eq("bm", corpo.bm);
+  const { data: bms, error: eBms } = await q;
+  if (eBms) return json(500, { ok: false, erro: eBms.message });
+
+  const resultado: Record<string, unknown>[] = [];
+  for (const { bm, secret } of bms ?? []) {
+    const token = Deno.env.get(secret) ?? "";
+    if (!token) { resultado.push({ bm, ok: false, erro: `secret ${secret} não cadastrado` }); continue; }
+    try {
+      if (acao === "validar") {
+        const contas = await pegar<{ account_id: string; name: string; account_status: number; currency: string }>(
+          token, "me/adaccounts", { fields: "account_id,name,account_status,currency" });
+        const { error } = await sb.from("relatorios_contas").upsert(
+          contas.map((c) => ({ plataforma: "meta", conta_id: c.account_id, conta_nome: c.name, grupo: bm })),
+          { onConflict: "plataforma,conta_id" }); // não toca cliente_id nem ativa
+        resultado.push({ bm, ok: !error, erro: error?.message, contas: contas.map((c) => ({ conta_id: c.account_id, nome: c.name, status: c.account_status, moeda: c.currency })) });
+      } else {
+        const dias = Math.min(62, Math.max(1, Number(corpo.dias) || 7));
+        const ate = new Date(Date.now() - 86400000); // até ontem, como o script do Google
+        const desde = new Date(ate.getTime() - (dias - 1) * 86400000);
+        const { data: contas, error } = await sb.from("relatorios_contas").select("id,conta_id,conta_nome")
+          .eq("plataforma", "meta").eq("grupo", bm).eq("ativa", true).not("cliente_id", "is", null);
+        if (error) throw new ErroMeta(error.message);
+        for (const c of contas ?? []) {
+          try {
+            const act = `act_${c.conta_id}`;
+            const [insights, campanhas] = await Promise.all([
+              pegar<InsightDia>(token, `${act}/insights`, {
+                level: "campaign", time_increment: "1", time_range: JSON.stringify({ since: dia(desde), until: dia(ate) }),
+                fields: "campaign_name,spend,impressions,clicks,inline_link_clicks,instagram_profile_visits,actions,action_values" }),
+              pegar<Campanha>(token, `${act}/campaigns`, { fields: "name,effective_status,daily_budget" }),
+            ]);
+            const agora = new Date().toISOString();
+            const rows = mapearInsights(insights, campanhas).map((l) => ({ conta: c.id, campanha: l.campanha, data: l.data, data_fim: l.data, m: l.m, atualizado_em: agora }));
+            for (let i = 0; i < rows.length; i += 500) {
+              const { error: e } = await sb.from("relatorios_metricas_dia").upsert(rows.slice(i, i + 500), { onConflict: "conta,campanha,data,data_fim" });
+              if (e) throw new ErroMeta(e.message);
+            }
+            await sb.from("relatorios_contas").update({ ultimo_envio: agora }).eq("id", c.id);
+            resultado.push({ bm, conta: c.conta_nome, ok: true, linhas: rows.length, tipos_de_acao: tiposDeAcao(insights) });
+          } catch (e) { resultado.push({ bm, conta: c.conta_nome, ok: false, erro: (e as Error).message }); }
+        }
+      }
+    } catch (e) { resultado.push({ bm, ok: false, erro: (e as Error).message }); }
+  }
+  return json(200, { ok: true, acao, resultado });
+});

@@ -1,0 +1,49 @@
+// supabase/functions/relatorios-meta/mapear.ts
+// Funções puras: resposta do Insights da Meta -> linhas campanha x dia do relatório. Sem rede, testável com node --test.
+// ponytail: tipos de ação conferidos só contra o painel do Dr Márcio (integracao-meta-painel); a 1ª carga real devolve `tipos_de_acao` para conferir.
+
+export type Acao = { action_type: string; value: string };
+export interface InsightDia {
+  campaign_name: string; date_start: string; spend?: string; impressions?: string; clicks?: string;
+  inline_link_clicks?: string; instagram_profile_visits?: unknown; actions?: Acao[]; action_values?: Acao[];
+}
+export interface Campanha { name: string; effective_status?: string; daily_budget?: string }
+export type Linha = { campanha: string; data: string; m: Record<string, number> };
+
+const n = (v: unknown) => { const x = Number(v); return Number.isFinite(x) && x >= 0 ? x : 0; };
+const acao = (l: Acao[] | undefined, tipos: string[]) => {
+  for (const t of tipos) { const a = l?.find((x) => x.action_type === t); if (a) return n(a.value); }
+  return undefined;
+};
+
+/** Resultado = conversa iniciada (mensagem); sem ela, lead. Leads = lead do formulário/site. */
+export function mapearInsights(rows: InsightDia[], campanhas: Campanha[]): Linha[] {
+  const porNome = new Map(campanhas.map((c) => [c.name, c]));
+  return rows.map((r) => {
+    const conversa = acao(r.actions, ["onsite_conversion.messaging_conversation_started_7d"]);
+    const lead = acao(r.actions, ["lead", "onsite_conversion.lead_grouped"]);
+    const m: Record<string, number> = {
+      investimento: n(r.spend), impressoes: n(r.impressions), cliques: n(r.clicks), cliques_link: n(r.inline_link_clicks),
+      resultados: conversa ?? lead ?? 0, leads: lead ?? 0,
+    };
+    // Campo próprio dos insights (não vem em `actions`); aceita número, texto ou lista [{value}].
+    const iv = r.instagram_profile_visits;
+    const visitas = Array.isArray(iv) ? iv.reduce((t, x) => t + n((x as { value?: unknown })?.value), 0) : iv === undefined ? undefined : n(iv);
+    if (visitas !== undefined) m.visitas_perfil = visitas;
+    const valor = acao(r.action_values, ["omni_purchase", "purchase"]);
+    if (valor !== undefined) m.valor_conversao = valor;
+    const c = porNome.get(r.campaign_name);
+    if (c) {
+      m.desativada = c.effective_status === "ACTIVE" ? 0 : 1;
+      if (c.daily_budget && n(c.daily_budget) > 0) m.orcamento = n(c.daily_budget) / 100; // vem em centavos
+    }
+    return { campanha: r.campaign_name, data: r.date_start, m };
+  });
+}
+
+/** Só nomes e contagem de dias, para conferir os tipos de ação contra o Gerenciador na 1ª carga. */
+export function tiposDeAcao(rows: InsightDia[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const r of rows) for (const a of r.actions ?? []) out[a.action_type] = (out[a.action_type] ?? 0) + 1;
+  return out;
+}

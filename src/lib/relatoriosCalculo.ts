@@ -19,6 +19,7 @@ export const CHAVES: Record<string, TipoChave> = {
   conversoes: { tipo: "soma" },
   resultados: { tipo: "soma" },
   leads: { tipo: "soma" },
+  visitas_perfil: { tipo: "soma" },
   valor_conversao: { tipo: "soma" },
   parcela_impressoes: { tipo: "pesada", peso: "impressoes" }, // ponytail: ponderar por impressões aproxima a parcela; o exato pede impressões elegíveis
   alcance: { tipo: "unica" },
@@ -66,6 +67,8 @@ export const METRICAS: Record<Rede, Record<string, MetricaDef>> = {
     ...REDES_SOCIAIS,
     "Leads": leia("leads"),
     "Custo por lead": razao("investimento", "leads", "brl"),
+    "Visitas ao perfil": leia("visitas_perfil"),
+    "Custo por visita ao perfil": razao("investimento", "visitas_perfil", "brl"),
     "Cliques (todos)": leia("cliques"),
     "CPC (todos)": razao("investimento", "cliques", "brl"),
     "CTR (todos)": razao("cliques", "impressoes", "pct", 100),
