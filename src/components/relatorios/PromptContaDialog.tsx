@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 
 /* Os dois e-mails do André que acessam contas do Google Ads. Troque aqui se mudar. */
-export const EMAILS_ADS = ["contato@andrelopes.digital", "oandrelopesz@gmail.com"];
+export const EMAILS_ADS = ["contato@andrelopes.digital", "andre@gitguard.com.br"];
 
 /** Monta o prompt que o André cola no chat para o Claude conectar uma conta nova do Google Ads ao sistema. */
 export function promptConectarConta(nome: string, email: string): string {
