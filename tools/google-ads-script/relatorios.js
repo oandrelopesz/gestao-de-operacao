@@ -40,7 +40,7 @@ function main() {
   var res = UrlFetchApp.fetch(URL, {
     method: "post", contentType: "application/json", muteHttpExceptions: true,
     headers: { "x-relatorios-key": CHAVE },
-    payload: JSON.stringify({ conta_id: id, conta_nome: conta.getName(), login: Session.getEffectiveUser().getEmail(), linhas: linhas })
+    payload: JSON.stringify({ conta_id: id, conta_nome: conta.getName(), login: "",linhas: linhas })
   });
   Logger.log(id + " " + linhas.length + " linhas -> HTTP " + res.getResponseCode() + " " + res.getContentText());
   if (res.getResponseCode() !== 200) throw new Error("Envio falhou: " + res.getContentText());
