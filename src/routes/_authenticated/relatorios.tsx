@@ -29,6 +29,14 @@ export const Route = createFileRoute("/_authenticated/relatorios")({ component: 
 
 const SEM_OCULTOS = { clientes: new Set<string>(), agencias: new Set<string>(), desativados: new Set<string>() };
 const nada = new Set<string>();
+const ORDENS = {
+  agencia: "Por agência",
+  alfa: "Ordem alfabética",
+  qtd: "Mais plataformas ativas",
+  google: "Google primeiro",
+  meta: "Meta primeiro",
+  multi: "Multiplataforma primeiro",
+} as const;
 
 function RelatoriosPage() {
   const { meta, agencias } = useAgencias();
@@ -45,6 +53,7 @@ function RelatoriosPage() {
   const [periodo, setPeriodo] = useState<PeriodoEstado>(periodoInicial);
   const [agencia, setAgencia] = useState("Todas");
   const [busca, setBusca] = useState("");
+  const [ordem, setOrdem] = useState<keyof typeof ORDENS>("agencia");
   const [sel, setSel] = useState("");
   const [dlgSemana, setDlgSemana] = useState(false);
   const [dlgConfig, setDlgConfig] = useState(false);
@@ -94,8 +103,22 @@ function RelatoriosPage() {
   const nomesAgencias = agencias.map((a) => a.label);
   const agenciasVisiveis = nomesAgencias.filter((a) => !ocultos.agencias.has(a));
   const posAg = (c: ClienteRel) => { const i = nomesAgencias.indexOf(agLabel(c)); return i < 0 ? 999 : i; };
-  // Agência por agência (na ordem configurada), depois por nome.
-  const doFiltro = visiveis.filter((c) => agencia === "Todas" || agLabel(c) === agencia).sort((a, b) => posAg(a) - posAg(b) || a.nome.localeCompare(b.nome));
+  const redesDe = (id: string) => REDES.filter((r) => contas.some((x) => x.cliente_id === id && x.plataforma === r));
+  // multi: 3+ plataformas, depois Meta+Google, depois só Meta, depois só Google, o resto no fim.
+  const grupoMulti = (id: string) => { const r = redesDe(id); return r.length >= 3 ? 0 : r.includes("meta") && r.includes("google") ? 1 : r.includes("meta") ? 2 : r.includes("google") ? 3 : 4; };
+  const chave = (c: ClienteRel): number => {
+    const r = redesDe(c.id);
+    switch (ordem) {
+      case "agencia": return posAg(c);
+      case "qtd": return -r.length;
+      case "google": return r.includes("google") ? 0 : 1;
+      case "meta": return r.includes("meta") ? 0 : 1;
+      case "multi": return grupoMulti(c.id);
+      default: return 0;
+    }
+  };
+  // Agência por agência (na ordem configurada) por padrão; as outras ordens desempatam pelo nome.
+  const doFiltro = visiveis.filter((c) => agencia === "Todas" || agLabel(c) === agencia).sort((a, b) => chave(a) - chave(b) || a.nome.localeCompare(b.nome));
   const desativado = (id: string) => fora.has(id);
   const lista = doFiltro.filter((c) => c.nome.toLowerCase().includes(busca.trim().toLowerCase()));
   const temConta = (id: string) => contas.some((c) => c.cliente_id === id);
@@ -191,6 +214,9 @@ function RelatoriosPage() {
               {alvo.length === 0 ? "Nenhum cliente com conta ligada" : faltam.length ? `Faltam ${faltam.length} de ${alvo.length} descrições da semana` : `${alvo.length} de ${alvo.length} descrições preenchidas`}
             </p>
           </div>
+          <select className="h-9 shrink-0 rounded-md border border-input bg-background px-2.5 text-sm" aria-label="Ordenar clientes" value={ordem} onChange={(e) => setOrdem(e.target.value as keyof typeof ORDENS)}>
+            {Object.entries(ORDENS).map(([k, v]) => <option key={k} value={k}>Ordenar: {v}</option>)}
+          </select>
           <div className="min-h-0 divide-y overflow-y-auto rounded-lg border">
             {!carregou && <p className="p-4 text-sm text-muted-foreground">Carregando...</p>}
             {carregou && lista.length === 0 && <p className="p-4 text-sm text-muted-foreground">Nenhum cliente.</p>}
@@ -221,6 +247,7 @@ function RelatoriosPage() {
             onConfig={() => { setDlgConfig(true); void atualizarContasMeta().then(() => recarregar()); }}
             onImportar={(rede) => { const conta = contas.find((c) => c.cliente_id === cli.id && c.plataforma === rede); if (conta) setImportando({ rede, conta }); }}
             onSalvarSemana={(s) => salvarSemanaDe(cli.id, s)}
+            onSalvarTexto={async (texto, plataformas) => { await salvarGerado({ cliente_id: cli.id, texto, ini: per.ini, fim: per.fim, plataformas }); await recarregar(); }}
           />
           </div>
         ) : (

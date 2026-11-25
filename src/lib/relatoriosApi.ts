@@ -113,6 +113,19 @@ export async function listarGerados(): Promise<Record<string, GeradoRel>> {
   return Object.fromEntries((data ?? []).map((r: GeradoRel) => [r.cliente_id, r]));
 }
 
+/** "Melhorar com IA": reescreve só o texto da semana de um cliente. A função recusa se a IA inventar número. */
+export async function melhorarTexto(texto: string): Promise<string> {
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) throw new Error("Sessão expirada. Entre de novo.");
+  const r = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/relatorios-ia`, {
+    method: "POST", headers: { Authorization: `Bearer ${data.session.access_token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ texto }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.ok) throw new Error(j.erro ?? "Não foi possível melhorar o texto.");
+  return j.texto as string;
+}
+
 /** Pede à função que releia na Meta as contas que cada token enxerga (contas atribuídas há pouco passam a aparecer). Falha não trava a tela. */
 export async function atualizarContasMeta(): Promise<void> {
   try {

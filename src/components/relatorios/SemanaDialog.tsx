@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Check, Plus, X } from "lucide-react";
+import { Check, Plus, Wand2, X } from "lucide-react";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -7,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { NOME_REDE, REDES, type Rede } from "@/lib/relatoriosCalculo";
-import type { ClienteRel, ContaRel, SemanaRel } from "@/lib/relatoriosApi";
+import { melhorarTexto, type ClienteRel, type ContaRel, type SemanaRel } from "@/lib/relatoriosApi";
 import { agenciaBadgeStyle, useAgencias } from "@/lib/agencias";
 import { cn } from "@/lib/utils";
 import { Logo } from "./Logo";
@@ -33,6 +34,15 @@ export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, mostrar
     atual?.ajustes?.length ? atual.ajustes.map((a) => ({ rede: a.rede, valor: String(a.valor) })) : [{ rede: ligadas[0] ?? "google", valor: "" }],
   );
 
+  const [sugestao, setSugestao] = useState<string | null>(null);
+  const [melhorando, setMelhorando] = useState(false);
+  const melhorar = async () => {
+    setMelhorando(true);
+    try { setSugestao(await melhorarTexto(descricao)); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível melhorar o texto."); }
+    finally { setMelhorando(false); }
+  };
+
   const salvar = async (d = descricao, a = acoes, aj = ajustes) => {
     const novo = {
       descricao: d,
@@ -48,11 +58,26 @@ export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, mostrar
   return (
     <div className="space-y-3">
       <div className="space-y-1.5">
-        <Label htmlFor={`sem-${id}`}>O que aconteceu na semana</Label>
+        <div className="flex items-center justify-between gap-2">
+          <Label htmlFor={`sem-${id}`}>O que aconteceu na semana</Label>
+          <Button type="button" size="sm" variant="outline" disabled={!descricao.trim() || melhorando} onClick={melhorar}>
+            <Wand2 className="mr-1.5 h-4 w-4" />{melhorando ? "Melhorando..." : "Melhorar com IA"}
+          </Button>
+        </div>
         <Textarea
           id={`sem-${id}`} rows={4} value={descricao} onChange={(e) => setDescricao(e.target.value)} onBlur={() => salvar()}
           placeholder="Ex.: saldo reposto na terça, campanha voltou a rodar a semana inteira. Considerar 6 conversões no Google."
         />
+        {sugestao !== null && (
+          <div className="space-y-2 rounded-md border border-primary/40 bg-primary/5 p-2.5">
+            <p className="text-xs font-medium text-muted-foreground">Sugestão da IA</p>
+            <p className="whitespace-pre-wrap text-sm">{sugestao}</p>
+            <div className="flex gap-2">
+              <Button type="button" size="sm" onClick={() => { setDescricao(sugestao); void salvar(sugestao); setSugestao(null); }}>Aprovar mudança</Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setSugestao(null)}>Manter anterior</Button>
+            </div>
+          </div>
+        )}
       </div>
       <div className={cn("grid gap-4", mostrarAjustes && "sm:grid-cols-2")}>
         <div className="space-y-1.5">

@@ -3,6 +3,7 @@ import { Check, CheckCircle2, Copy, ListChecks, Settings, Upload } from "lucide-
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import { METRICAS, NOME_REDE, REDES, calcular, formatar, textoVariacao, variacao, type Linha, type Rede } from "@/lib/relatoriosCalculo";
 import { linhasDaConta, type ClienteRel, type ContaRel, type GeradoRel, type SemanaRel, type TemplateRel, type UsoRel } from "@/lib/relatoriosApi";
 import { gerarRelatorio } from "@/lib/relatoriosFormato";
@@ -45,10 +46,10 @@ export async function buscarLinhas(contas: ContaRel[], p: PeriodoRel): Promise<L
 /** Dia e hora locais (o banco guarda UTC: cortar o texto erraria o dia depois das 21 h). */
 export const quando = (iso: string | null) => (iso ? `${dd(new Date(iso).toLocaleDateString("sv-SE"))} às ${new Date(iso).getHours()} h` : "");
 
-export function DetalheCliente({ cliente, agencia, contas, templates, uso, semana, semanaRef, periodo, gerado, versaoDados, versaoSemana, onConfig, onImportar, onSalvarSemana }: {
+export function DetalheCliente({ cliente, agencia, contas, templates, uso, semana, semanaRef, periodo, gerado, versaoDados, versaoSemana, onConfig, onImportar, onSalvarSemana, onSalvarTexto }: {
   cliente: ClienteRel; agencia: string; contas: ContaRel[]; templates: TemplateRel[]; uso: UsoRel; semana: SemanaRel | undefined; semanaRef: string;
   periodo: PeriodoRel; gerado: GeradoRel | undefined; versaoDados: number; versaoSemana: number; onConfig: () => void; onImportar: (rede: "meta" | "tiktok") => void;
-  onSalvarSemana: (s: SemanaRel) => Promise<void>;
+  onSalvarSemana: (s: SemanaRel) => Promise<void>; onSalvarTexto: (texto: string, plataformas: Rede[]) => Promise<void>;
 }) {
   const minhas = useMemo(() => REDES.flatMap((r) => contas.filter((c) => c.cliente_id === cliente.id && c.plataforma === r)), [contas, cliente.id]);
   const ligadas = minhas.map((c) => c.plataforma);
@@ -75,6 +76,19 @@ export function DetalheCliente({ cliente, agencia, contas, templates, uso, seman
   const previa = "erro" in entrada ? null : gerarRelatorio(entrada);
   const doGerado = gerado && gerado.ini === ini && gerado.fim === fim ? gerado.texto : null;
   const texto = doGerado ?? previa;
+
+  const [editando, setEditando] = useState(false);
+  const [rascunho, setRascunho] = useState("");
+  const [salvando, setSalvando] = useState(false);
+  useEffect(() => { setEditando(false); }, [cliente.id, ini, fim]);
+  const abrirEdicao = () => { if (!texto) return; setRascunho(texto); setEditando(true); };
+  const salvarEdicao = async () => {
+    if ("erro" in entrada) return;
+    setSalvando(true);
+    try { await onSalvarTexto(rascunho.trim(), entrada.plataformas.map((p) => p.rede)); setEditando(false); toast.success("Relatório editado."); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível salvar a edição."); }
+    finally { setSalvando(false); }
+  };
 
   const copiar = async () => {
     if (!texto) return;
@@ -132,7 +146,19 @@ export function DetalheCliente({ cliente, agencia, contas, templates, uso, seman
         ) : "erro" in entrada ? (
           <p className="p-4 text-sm text-amber-600 dark:text-amber-400">{entrada.erro}</p>
         ) : aba === "previa" ? (
-          <pre className="max-h-[420px] overflow-auto whitespace-pre-wrap p-4 text-sm leading-relaxed">{texto}</pre>
+          editando ? (
+            <div className="space-y-2 p-3">
+              <Textarea value={rascunho} onChange={(e) => setRascunho(e.target.value)} rows={18} className="font-mono text-sm leading-relaxed" aria-label="Editar relatório" autoFocus />
+              <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" disabled={salvando || !rascunho.trim()} onClick={salvarEdicao}>{salvando ? "Salvando..." : "Salvar edição"}</Button>
+                <Button size="sm" variant="ghost" disabled={salvando} onClick={() => setEditando(false)}>Cancelar</Button>
+                <span className="text-xs text-muted-foreground">Gerar de novo refaz o texto e descarta esta edição.</span>
+              </div>
+            </div>
+          ) : (
+            <pre role="button" tabIndex={0} title="Clique para editar" onClick={abrirEdicao} onKeyDown={(e) => { if (e.key === "Enter") abrirEdicao(); }}
+              className="max-h-[420px] cursor-text overflow-auto whitespace-pre-wrap p-4 text-sm leading-relaxed hover:bg-muted/40">{texto}</pre>
+          )
         ) : (
           <div className="space-y-4 overflow-x-auto p-3">
             {entrada.plataformas.flatMap((p) => p.campanhas.map((c) => (

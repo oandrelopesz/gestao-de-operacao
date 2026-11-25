@@ -27,3 +27,6 @@ verify_jwt = false
 
 [functions.relatorios-meta]
 verify_jwt = false
+
+[functions.relatorios-ia]
+verify_jwt = false
