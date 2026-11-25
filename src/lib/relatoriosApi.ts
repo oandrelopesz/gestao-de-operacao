@@ -77,13 +77,13 @@ export async function salvarSemana(clienteId: string, s: SemanaRel): Promise<voi
   ok(await t("relatorios_semana").upsert({ cliente_id: clienteId, semana: s.semana, descricao: s.descricao, acoes: s.acoes, ajustes: s.ajustes, atualizado_em: new Date().toISOString() }, { onConflict: "cliente_id" }));
 }
 
-export async function listarOcultos(): Promise<{ clientes: Set<string>; agencias: Set<string> }> {
+export async function listarOcultos(): Promise<{ clientes: Set<string>; agencias: Set<string>; desativados: Set<string> }> {
   const { data, error } = await t("relatorios_ocultos").select("tipo, ref");
   if (error) throw error;
   const rows = (data ?? []) as { tipo: string; ref: string }[];
-  return { clientes: new Set(rows.filter((r) => r.tipo === "cliente").map((r) => r.ref)), agencias: new Set(rows.filter((r) => r.tipo === "agencia").map((r) => r.ref)) };
+  return { clientes: new Set(rows.filter((r) => r.tipo === "cliente").map((r) => r.ref)), agencias: new Set(rows.filter((r) => r.tipo === "agencia").map((r) => r.ref)), desativados: new Set(rows.filter((r) => r.tipo === "desativado").map((r) => r.ref)) };
 }
-export async function definirOculto(tipo: "cliente" | "agencia", ref: string, oculto: boolean): Promise<void> {
+export async function definirOculto(tipo: "cliente" | "agencia" | "desativado", ref: string, oculto: boolean): Promise<void> {
   if (oculto) ok(await t("relatorios_ocultos").upsert({ tipo, ref }, { onConflict: "tipo,ref" }));
   else ok(await t("relatorios_ocultos").delete().eq("tipo", tipo).eq("ref", ref));
 }
