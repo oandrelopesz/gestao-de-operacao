@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { BarChart3, FileBarChart, EyeOff, FileText, ListChecks, Pencil, Search, Sparkles, Clock, type LucideIcon } from "lucide-react";
+import { BarChart3, FileBarChart, EyeOff, FileText, ListChecks, Pencil, Plug, Search, Sparkles, Clock, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DetalheCliente, argsDoCliente, buscarLinhas, quando } from "@/components/relatorios/DetalheCliente";
@@ -9,6 +9,7 @@ import { ConfigCliente } from "@/components/relatorios/ConfigCliente";
 import { ImportarCsvDialog } from "@/components/relatorios/ImportarCsvDialog";
 import { Logo } from "@/components/relatorios/Logo";
 import { MetricasDialog } from "@/components/relatorios/MetricasDialog";
+import { PromptContaDialog } from "@/components/relatorios/PromptContaDialog";
 import { PeriodoBarra, periodoInicial, type PeriodoEstado } from "@/components/relatorios/PeriodoBarra";
 import { SemanaDialog, descricaoValida } from "@/components/relatorios/SemanaDialog";
 import { VisibilidadeDialog } from "@/components/relatorios/VisibilidadeDialog";
@@ -47,6 +48,7 @@ function RelatoriosPage() {
   const [dlgConfig, setDlgConfig] = useState(false);
   const [dlgVis, setDlgVis] = useState(false);
   const [dlgMet, setDlgMet] = useState(false);
+  const [dlgConta, setDlgConta] = useState(false);
   const [importando, setImportando] = useState<{ rede: "meta" | "tiktok"; conta: ContaRel } | null>(null);
   const [versaoDados, setVersaoDados] = useState(0);
   const [versaoSemana, setVersaoSemana] = useState(0);
@@ -141,6 +143,7 @@ function RelatoriosPage() {
             <Search className="pointer-events-none absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input className="pl-8" placeholder="Buscar cliente" aria-label="Buscar cliente" value={busca} onChange={(e) => setBusca(e.target.value)} />
           </div>
+          <Button variant="outline" onClick={() => setDlgConta(true)}><Plug className="mr-1.5 h-4 w-4" />Conectar conta</Button>
           <Button variant="outline" onClick={() => setDlgMet(true)}><ListChecks className="mr-1.5 h-4 w-4" />Métricas</Button>
           <Button variant="outline" onClick={() => setDlgVis(true)}><EyeOff className="mr-1.5 h-4 w-4" />Ocultar{nOcultos > 0 && <span className="ml-1.5 rounded bg-muted px-1.5 text-xs">{nOcultos}</span>}</Button>
         </div>
@@ -199,6 +202,7 @@ function RelatoriosPage() {
         alvo={alvo} contas={contas} semanas={semanas} semanaRef={semanaRef} agLabel={agLabel} onSalvar={salvarSemanaDe}
       />
       {cli && <ConfigCliente aberto={dlgConfig} onFechar={() => setDlgConfig(false)} cliente={cli} contas={contas} clientes={clientes} onSalvo={recarregar} />}
+      <PromptContaDialog aberto={dlgConta} onFechar={() => setDlgConta(false)} />
       <MetricasDialog
         aberto={dlgMet} onFechar={() => setDlgMet(false)} templates={templates} uso={uso} contas={contas} clientes={clientes}
         ocultos={ocultos} agencias={agenciasVisiveis} agLabel={agLabel} onMudou={recarregar}
