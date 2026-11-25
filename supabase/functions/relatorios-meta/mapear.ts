@@ -5,13 +5,15 @@
 export type Acao = { action_type: string; value: string };
 export interface InsightDia {
   campaign_name: string; date_start: string; spend?: string; impressions?: string; clicks?: string;
-  inline_link_clicks?: string; instagram_profile_visits?: unknown; reach?: string; frequency?: string; actions?: Acao[]; action_values?: Acao[];
+  inline_link_clicks?: string; instagram_profile_visits?: unknown; instagram_profile_follow?: unknown; reach?: string; frequency?: string; actions?: Acao[]; action_values?: Acao[];
   results?: { indicator?: string; values?: { value?: string }[] }[];
 }
 export interface Campanha { name: string; effective_status?: string; daily_budget?: string; lifetime_budget?: string }
 export type Linha = { campanha: string; data: string; m: Record<string, number> };
 
 const n = (v: unknown) => { const x = Number(v); return Number.isFinite(x) && x >= 0 ? x : 0; };
+/** Campo próprio dos insights (não vem em `actions`); aceita número, texto ou lista [{value}]. Ausente = undefined. */
+const campo = (v: unknown) => Array.isArray(v) ? v.reduce((t: number, x) => t + n((x as { value?: unknown })?.value), 0) : v === undefined ? undefined : n(v);
 const acao = (l: Acao[] | undefined, tipos: string[]) => {
   for (const t of tipos) { const a = l?.find((x) => x.action_type === t); if (a) return n(a.value); }
   return undefined;
@@ -56,11 +58,11 @@ export function mapearInsights(rows: InsightDia[], campanhas: Campanha[]): Linha
     if (ra.length) m.resultados_periodo = ra.reduce((t, x) => t + n(x?.values?.[0]?.value), 0); // só vale quando o período é este dia
     const tipo = tipoDe(r);
     if (tipo !== undefined) m.resultado_tipo = tipo;
-    // Campo próprio dos insights (não vem em `actions`); aceita número, texto ou lista [{value}].
     if (r.reach !== undefined) { m.alcance = n(r.reach); m.frequencia = n(r.frequency); } // do dia; o do período vem de mapearPeriodo
-    const iv = r.instagram_profile_visits;
-    const visitas = Array.isArray(iv) ? iv.reduce((t, x) => t + n((x as { value?: unknown })?.value), 0) : iv === undefined ? undefined : n(iv);
+    const visitas = campo(r.instagram_profile_visits);
     if (visitas !== undefined) m.visitas_perfil = visitas;
+    const seguidores = campo(r.instagram_profile_follow); // coluna "Seguidores no Instagram" do Gerenciador
+    if (seguidores !== undefined) m.seguidores = seguidores;
     const valor = acao(r.action_values, ["omni_purchase", "purchase"]);
     if (valor !== undefined) m.valor_conversao = valor;
     const c = porNome.get(r.campaign_name);

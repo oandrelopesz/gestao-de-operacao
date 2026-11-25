@@ -92,7 +92,7 @@ Deno.serve(async (req) => {
             const [insights, campanhas] = await Promise.all([
               pegar<InsightDia>(token, `${act}/insights`, {
                 level: "campaign", time_increment: "1", time_range: JSON.stringify({ since: dia(desde), until: dia(ate) }),
-                fields: "campaign_name,spend,impressions,clicks,inline_link_clicks,instagram_profile_visits,reach,frequency,results,actions,action_values" }),
+                fields: "campaign_name,spend,impressions,clicks,inline_link_clicks,instagram_profile_visits,instagram_profile_follow,reach,frequency,results,actions,action_values" }),
               pegar<Campanha>(token, `${act}/campaigns`, { fields: "name,effective_status,daily_budget,lifetime_budget" }),
             ]);
             const agora = new Date().toISOString();

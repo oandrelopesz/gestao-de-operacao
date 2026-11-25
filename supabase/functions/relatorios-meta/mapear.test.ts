@@ -61,6 +61,12 @@ test("visitas ao perfil: texto, lista ou ausente", () => {
   assert.equal(mapearInsights([{ ...dia, instagram_profile_visits: [{ value: "3" }, { value: "2" }] }], [])[0].m.visitas_perfil, 5);
   assert.equal("visitas_perfil" in mapearInsights([dia], [])[0].m, false);
 });
+test("seguidores do Instagram: texto, lista ou ausente; campanhas homônimas no dia somam", () => {
+  assert.equal(mapearInsights([{ ...dia, instagram_profile_follow: "8" }], [])[0].m.seguidores, 8);
+  assert.equal(mapearInsights([{ ...dia, instagram_profile_follow: [{ value: "5" }] }], [])[0].m.seguidores, 5);
+  assert.equal("seguidores" in mapearInsights([dia], [])[0].m, false);
+  assert.equal(mapearInsights([{ ...dia, instagram_profile_follow: "8" }, { ...dia, instagram_profile_follow: "5" }], [])[0].m.seguidores, 13);
+});
 test("mesmo nome no mesmo dia soma numa linha só", () => {
   const ls = mapearInsights([dia, { ...dia, spend: "7.5" }], [{ name: "C1", effective_status: "ACTIVE" }]);
   assert.equal(ls.length, 1);

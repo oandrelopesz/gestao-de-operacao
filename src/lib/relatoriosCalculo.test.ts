@@ -60,6 +60,11 @@ test("calcular: razões usam as somas; zero no denominador dá traço; chave aus
   assert.deepEqual(calcular(METRICAS.meta["Alcance"], base), { v: null, faltando: true });
 });
 
+test("seguidores soma os dias do período e as campanhas", () => {
+  const l = [{ data: "2026-11-01", m: { seguidores: 3 } }, { data: "2026-11-02", m: { seguidores: 5 } }, { data: "2026-11-03", m: { seguidores: 9 } }];
+  assert.equal(agregar(l, "2026-11-01", "2026-11-02").seguidores, 8);
+  assert.equal(consolidar([{ seguidores: 8 }, { seguidores: 5 }]).seguidores, 13);
+});
 test("custo por seguidor é calculado: investimento / seguidores", () => {
   assert.deepEqual(calcular(METRICAS.meta["Custo por seguidor"], { investimento: 200, seguidores: 40 }), { v: 5, faltando: false });
 });

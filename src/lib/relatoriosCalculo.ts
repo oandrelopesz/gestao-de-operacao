@@ -26,7 +26,7 @@ export const CHAVES: Record<string, TipoChave> = {
   frequencia: { tipo: "unica" },
   resultados_periodo: { tipo: "unica" }, // resultado que não soma por dia (objetivo alcance): quando existe, vale no lugar de `resultados`
   resultado_tipo: { tipo: "unica" }, // o que o "resultado" da campanha conta (ver TIPOS_RESULTADO); tipos diferentes não se somam
-  seguidores: { tipo: "unica" },
+  seguidores: { tipo: "soma" },
   orcamento: { tipo: "unica" },
   desativada: { tipo: "unica" }, // 1 = campanha desativada/pausada hoje (status vem da plataforma, vale o do último dia do período)
 };
