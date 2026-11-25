@@ -21,3 +21,6 @@ verify_jwt = false
 
 [functions.radar]
 verify_jwt = false
+
+[functions.relatorios-ingest]
+verify_jwt = false

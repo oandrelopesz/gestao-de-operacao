@@ -1,0 +1,113 @@
+// src/lib/relatoriosApi.ts
+// Acesso ao banco da aba Relatórios. Tabelas novas ainda fora dos tipos gerados do Supabase: `as any` no from(), como em taxasGuardadas.ts.
+import { supabase } from "@/integrations/supabase/client";
+import type { Linha, Rede } from "@/lib/relatoriosCalculo";
+import type { LinhaImport } from "@/lib/relatoriosCsv";
+
+const t = (nome: string) => supabase.from(nome as any) as any;
+const ok = ({ error }: { error: { message: string } | null }) => { if (error) throw new Error(error.message); };
+
+export interface ClienteRel { id: string; nome: string; agencia: string }
+export interface ContaRel { id: string; cliente_id: string | null; plataforma: Rede; conta_id: string; conta_nome: string; grupo: string | null; ultimo_envio: string | null }
+export interface TemplateRel { id: string; plataforma: Rede; nome: string; metricas: string[] }
+export type UsoRel = Record<string, Partial<Record<Rede, string>>>;
+export interface SemanaRel { semana: string; descricao: string; acoes: string[]; ajustes: { rede: Rede; valor: number }[] }
+export interface GeradoRel { cliente_id: string; texto: string; ini: string; fim: string; plataformas: Rede[]; criado_em: string }
+
+export async function listarClientes(): Promise<ClienteRel[]> {
+  const { data, error } = await supabase.from("clientes").select("id, nome, agencia").eq("arquivado", false).order("nome");
+  if (error) throw error;
+  return (data ?? []) as ClienteRel[];
+}
+
+export async function listarContas(): Promise<ContaRel[]> {
+  const { data, error } = await t("relatorios_contas").select("id, cliente_id, plataforma, conta_id, conta_nome, grupo, ultimo_envio").eq("ativa", true).order("conta_nome");
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function ligarConta(contaId: string, clienteId: string | null, plataforma: Rede): Promise<void> {
+  if (clienteId) ok(await t("relatorios_contas").update({ cliente_id: null }).eq("cliente_id", clienteId).eq("plataforma", plataforma));
+  ok(await t("relatorios_contas").update({ cliente_id: clienteId }).eq("id", contaId));
+}
+
+export async function criarConta(plataforma: Rede, contaId: string, nome: string, grupo: string): Promise<void> {
+  ok(await t("relatorios_contas").insert({ plataforma, conta_id: contaId.trim(), conta_nome: nome.trim(), grupo: grupo.trim() || null }));
+}
+
+export async function ultimoEnvioGoogle(): Promise<string | null> {
+  const { data, error } = await t("relatorios_contas").select("ultimo_envio").eq("plataforma", "google").not("ultimo_envio", "is", null).order("ultimo_envio", { ascending: false }).limit(1);
+  if (error) throw error;
+  return data?.[0]?.ultimo_envio ?? null;
+}
+
+export async function listarTemplates(): Promise<TemplateRel[]> {
+  const { data, error } = await t("relatorios_templates").select("id, plataforma, nome, metricas").order("nome");
+  if (error) throw error;
+  return data ?? [];
+}
+export async function salvarTemplate(x: { id?: string; plataforma: Rede; nome: string; metricas: string[] }): Promise<string> {
+  const linha = { plataforma: x.plataforma, nome: x.nome.trim(), metricas: x.metricas };
+  if (x.id) { ok(await t("relatorios_templates").update(linha).eq("id", x.id)); return x.id; }
+  const { data, error } = await t("relatorios_templates").insert(linha).select("id").single();
+  if (error) throw new Error(error.message);
+  return data.id;
+}
+export async function excluirTemplate(id: string): Promise<void> { ok(await t("relatorios_templates").delete().eq("id", id)); }
+
+export async function listarUso(): Promise<UsoRel> {
+  const { data, error } = await t("relatorios_template_uso").select("cliente_id, plataforma, template_id");
+  if (error) throw error;
+  const uso: UsoRel = {};
+  for (const r of data ?? []) (uso[r.cliente_id] ??= {})[r.plataforma as Rede] = r.template_id;
+  return uso;
+}
+export async function aplicarTemplate(templateId: string, plataforma: Rede, marcar: string[], desmarcar: string[]): Promise<void> {
+  if (marcar.length) ok(await t("relatorios_template_uso").upsert(marcar.map((c) => ({ cliente_id: c, plataforma, template_id: templateId })), { onConflict: "cliente_id,plataforma" }));
+  if (desmarcar.length) ok(await t("relatorios_template_uso").delete().eq("template_id", templateId).eq("plataforma", plataforma).in("cliente_id", desmarcar));
+}
+
+export async function listarSemanas(): Promise<Record<string, SemanaRel>> {
+  const { data, error } = await t("relatorios_semana").select("cliente_id, semana, descricao, acoes, ajustes");
+  if (error) throw error;
+  return Object.fromEntries((data ?? []).map((r: any) => [r.cliente_id, { semana: r.semana, descricao: r.descricao, acoes: r.acoes, ajustes: r.ajustes }]));
+}
+export async function salvarSemana(clienteId: string, s: SemanaRel): Promise<void> {
+  ok(await t("relatorios_semana").upsert({ cliente_id: clienteId, semana: s.semana, descricao: s.descricao, acoes: s.acoes, ajustes: s.ajustes, atualizado_em: new Date().toISOString() }, { onConflict: "cliente_id" }));
+}
+
+export async function listarOcultos(): Promise<{ clientes: Set<string>; agencias: Set<string> }> {
+  const { data, error } = await t("relatorios_ocultos").select("tipo, ref");
+  if (error) throw error;
+  const rows = (data ?? []) as { tipo: string; ref: string }[];
+  return { clientes: new Set(rows.filter((r) => r.tipo === "cliente").map((r) => r.ref)), agencias: new Set(rows.filter((r) => r.tipo === "agencia").map((r) => r.ref)) };
+}
+export async function definirOculto(tipo: "cliente" | "agencia", ref: string, oculto: boolean): Promise<void> {
+  if (oculto) ok(await t("relatorios_ocultos").upsert({ tipo, ref }, { onConflict: "tipo,ref" }));
+  else ok(await t("relatorios_ocultos").delete().eq("tipo", tipo).eq("ref", ref));
+}
+
+/** Linhas que encostam no intervalo [desde, ate], todas as páginas (o Supabase corta em 1000). */
+export async function linhasDaConta(contaId: string, desde: string, ate: string): Promise<(Linha & { campanha: string })[]> {
+  const out: (Linha & { campanha: string })[] = [];
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await t("relatorios_metricas_dia").select("campanha, data, data_fim, m").eq("conta", contaId).gte("data_fim", desde).lte("data", ate).order("data").order("id").range(de, de + 999);
+    if (error) throw new Error(error.message);
+    out.push(...(data ?? []));
+    if ((data ?? []).length < 1000) return out;
+  }
+}
+
+export async function importarLinhas(contaId: string, linhas: LinhaImport[]): Promise<void> {
+  const rows = linhas.map((l) => ({ conta: contaId, campanha: l.campanha, data: l.data, data_fim: l.data_fim ?? l.data, m: l.m, atualizado_em: new Date().toISOString() }));
+  for (let i = 0; i < rows.length; i += 500) ok(await t("relatorios_metricas_dia").upsert(rows.slice(i, i + 500), { onConflict: "conta,campanha,data,data_fim" }));
+}
+
+export async function salvarGerado(g: { cliente_id: string; texto: string; ini: string; fim: string; plataformas: Rede[] }): Promise<void> {
+  ok(await t("relatorios_gerados").upsert({ ...g, criado_em: new Date().toISOString() }, { onConflict: "cliente_id" }));
+}
+export async function listarGerados(): Promise<Record<string, GeradoRel>> {
+  const { data, error } = await t("relatorios_gerados").select("cliente_id, texto, ini, fim, plataformas, criado_em").gte("criado_em", new Date(Date.now() - 24 * 3600 * 1000).toISOString());
+  if (error) throw error;
+  return Object.fromEntries((data ?? []).map((r: GeradoRel) => [r.cliente_id, r]));
+}
