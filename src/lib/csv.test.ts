@@ -14,3 +14,7 @@ test("aspas escapadas, vírgula e quebra de linha dentro da célula", () => {
 test("texto vazio não tem linhas", () => {
   assert.deepEqual(lerCsv(""), []);
 });
+
+test("separador ponto e vírgula", () => {
+  assert.deepEqual(lerCsv('a;"b;c"\n1,5;2', ";"), [["a", "b;c"], ["1,5", "2"]]);
+});
