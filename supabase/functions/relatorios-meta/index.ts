@@ -5,7 +5,7 @@
 // POST { acao: "sincronizar", dias?: 1..62, bm?: string, periodos?: [[ini,fim],..] }  grava (e, em `periodos`, alcance do período fechado) campanha x dia das contas ligadas a cliente (padrão 7 dias)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.21.0";
 import { acessoLiberado } from "../_comum/acesso.ts";
-import { type Campanha, type InsightDia, extraWhatsapp, mapearInsights, mapearPeriodo, tiposDeAcao, valoresDeAcao } from "./mapear.ts";
+import { type Campanha, type InsightDia, comId, extraWhatsapp, mapearInsights, nomesUnicos, mapearPeriodo, tiposDeAcao, valoresDeAcao } from "./mapear.ts";
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const API = `https://graph.facebook.com/${Deno.env.get("META_API_VERSION") || "v24.0"}`;
@@ -92,11 +92,17 @@ Deno.serve(async (req) => {
             const [insights, campanhas] = await Promise.all([
               pegar<InsightDia>(token, `${act}/insights`, {
                 level: "campaign", time_increment: "1", time_range: JSON.stringify({ since: dia(desde), until: dia(ate) }),
-                fields: "campaign_name,spend,impressions,clicks,inline_link_clicks,instagram_profile_visits,instagram_profile_follow,reach,frequency,results,actions,action_values" }),
-              pegar<Campanha>(token, `${act}/campaigns`, { fields: "name,effective_status,daily_budget,lifetime_budget" }),
+                fields: "campaign_id,campaign_name,spend,impressions,clicks,inline_link_clicks,instagram_profile_visits,instagram_profile_follow,reach,frequency,results,actions,action_values" }),
+              pegar<Campanha>(token, `${act}/campaigns`, { fields: "id,name,effective_status,daily_budget,lifetime_budget" }),
             ]);
             const agora = new Date().toISOString();
-            const rows = mapearInsights(insights, campanhas).map((l) => ({ conta: c.id, campanha: l.campanha, data: l.data, data_fim: l.data, m: l.m, atualizado_em: agora }));
+            const homonimas = nomesUnicos(campanhas, insights);
+            const camps = campanhas.map((x) => homonimas.has(x.name) && x.id ? { ...x, name: comId(x.name, x.id) } : x);
+            if (homonimas.size) { // apaga a linha antiga que juntava as homônimas sob o nome sem ID (senão o período soma em dobro)
+              const { error: e } = await sb.from("relatorios_metricas_dia").delete().eq("conta", c.id).in("campanha", [...homonimas]).gte("data", dia(desde)).lte("data", dia(ate));
+              if (e) throw new ErroMeta(e.message);
+            }
+            const rows = mapearInsights(insights, camps).map((l) => ({ conta: c.id, campanha: l.campanha, data: l.data, data_fim: l.data, m: l.m, atualizado_em: agora }));
             for (let i = 0; i < rows.length; i += 500) {
               const { error: e } = await sb.from("relatorios_metricas_dia").upsert(rows.slice(i, i + 500), { onConflict: "conta,campanha,data,data_fim" });
               if (e) throw new ErroMeta(e.message);
@@ -105,12 +111,14 @@ Deno.serve(async (req) => {
             let periodosGravados = 0;
             for (const [ini, fim] of periodos) {
               const tr = JSON.stringify({ since: ini, until: fim });
-              const plat = { time_range: tr, fields: "campaign_name,reach", breakdowns: "publisher_platform" };
+              const plat = { time_range: tr, fields: "campaign_id,campaign_name,reach", breakdowns: "publisher_platform" };
               const campPlat = await pegar<Parameters<typeof extraWhatsapp>[0][number]>(token, `${act}/insights`, { level: "campaign", ...plat });
               const conjPlat = campPlat.some((r) => r.publisher_platform === "whatsapp") // ponytail: só consulta os conjuntos quando a campanha rodou no WhatsApp
                 ? await pegar<Parameters<typeof extraWhatsapp>[1][number]>(token, `${act}/insights`, { level: "adset", ...plat }) : [];
-              const lin = mapearPeriodo(await pegar<Parameters<typeof mapearPeriodo>[0][number]>(token, `${act}/insights`, {
-                level: "campaign", time_range: tr, fields: "campaign_name,reach,frequency,impressions,results" }), extraWhatsapp(campPlat, conjPlat));
+              const doPeriodo = await pegar<Parameters<typeof mapearPeriodo>[0][number]>(token, `${act}/insights`, {
+                level: "campaign", time_range: tr, fields: "campaign_id,campaign_name,reach,frequency,impressions,results" });
+              nomesUnicos(campanhas, campPlat, conjPlat, doPeriodo);
+              const lin = mapearPeriodo(doPeriodo, extraWhatsapp(campPlat, conjPlat));
               if (!lin.length) continue;
               const { error: e } = await sb.from("relatorios_metricas_dia").upsert(
                 lin.map((l) => ({ conta: c.id, campanha: l.campanha, data: ini, data_fim: fim, m: l.m, atualizado_em: agora })), { onConflict: "conta,campanha,data,data_fim" });

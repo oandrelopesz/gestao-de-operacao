@@ -1,7 +1,7 @@
 // rodar com: node --test supabase/functions/relatorios-meta/mapear.test.ts
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extraWhatsapp, mapearInsights, mapearPeriodo, tiposDeAcao, tipoResultado } from "./mapear.ts";
+import { comId, extraWhatsapp, mapearInsights, mapearPeriodo, nomesUnicos, tiposDeAcao, tipoResultado } from "./mapear.ts";
 
 test("tipo do resultado: alcance, compra, clique no link; nome repetido não soma o código; indicador novo não se mistura", () => {
   assert.equal(tipoResultado("reach"), 1);
@@ -72,6 +72,17 @@ test("mesmo nome no mesmo dia soma numa linha só", () => {
   assert.equal(ls.length, 1);
   assert.equal(ls[0].m.investimento, 20);
   assert.equal(ls[0].m.desativada, 0);
+});
+
+test("campanhas homônimas viram linhas separadas pelo ID, como no Gerenciador (Avelore nov/26: 5 'Nova campanha de Engajamento')", () => {
+  const lista = [{ id: "120254559076800432", name: "E" }, { id: "120254572380990432", name: "E" }, { id: "1", name: "Única" }];
+  const dia = [{ campaign_id: "120254559076800432", campaign_name: "E" }, { campaign_id: "1", campaign_name: "Única" }];
+  const conj = [{ campaign_id: "120254572380990432", campaign_name: "E" }, { campaign_id: "120254572380990432", campaign_name: "E" }];
+  const rep = nomesUnicos(lista, dia, conj);
+  assert.deepEqual([...rep], ["E"]);
+  assert.deepEqual(dia.map((r) => r.campaign_name), ["E #800432", "Única"]); // a homônima que não rodou neste dia segue separada pela lista da conta
+  assert.deepEqual(conj.map((r) => r.campaign_name), ["E #990432", "E #990432"]); // mesmo ID em várias linhas não é homônima
+  assert.equal(comId("E", "120254572380990432"), "E #990432");
 });
 
 test("alcance do período por campanha; nome repetido fica de fora", () => {

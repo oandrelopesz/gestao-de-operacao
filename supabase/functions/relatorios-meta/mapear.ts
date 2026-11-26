@@ -4,11 +4,11 @@
 
 export type Acao = { action_type: string; value: string };
 export interface InsightDia {
-  campaign_name: string; date_start: string; spend?: string; impressions?: string; clicks?: string;
+  campaign_id?: string; campaign_name: string; date_start: string; spend?: string; impressions?: string; clicks?: string;
   inline_link_clicks?: string; instagram_profile_visits?: unknown; instagram_profile_follow?: unknown; reach?: string; frequency?: string; actions?: Acao[]; action_values?: Acao[];
   results?: { indicator?: string; values?: { value?: string }[] }[];
 }
-export interface Campanha { name: string; effective_status?: string; daily_budget?: string; lifetime_budget?: string }
+export interface Campanha { id?: string; name: string; effective_status?: string; daily_budget?: string; lifetime_budget?: string }
 export type Linha = { campanha: string; data: string; m: Record<string, number> };
 
 const n = (v: unknown) => { const x = Number(v); return Number.isFinite(x) && x >= 0 ? x : 0; };
@@ -99,7 +99,22 @@ export function valoresDeAcao(rows: InsightDia[], re: RegExp): Record<string, nu
   return out;
 }
 
-type Plat = { campaign_name: string; publisher_platform?: string; reach?: string };
+/** Nome de uma campanha homônima no relatório: o nome + os 6 últimos dígitos do ID (dá para achar no Gerenciador). */
+export const comId = (nome: string, id: string) => `${nome} #${id.slice(-6)}`; // ponytail: 6 dígitos; homônimas com o mesmo final colidiriam, usar o ID inteiro se aparecer
+
+/** Campanhas com o mesmo nome na conta viram linhas separadas, como no Gerenciador (a chave do banco é o nome).
+ *  Homônima = nome com mais de um ID na lista de campanhas da conta ou nas linhas recebidas; renomeia as linhas no lugar e devolve os nomes repetidos. */
+export function nomesUnicos(campanhas: { id?: string; name: string }[], ...listas: { campaign_id?: string; campaign_name: string }[][]): Set<string> {
+  const ids = new Map<string, Set<string>>();
+  const pôr = (nome: string, id?: string) => { if (id) (ids.get(nome) ?? ids.set(nome, new Set()).get(nome)!).add(id); };
+  for (const c of campanhas) pôr(c.name, c.id);
+  for (const l of listas) for (const r of l) pôr(r.campaign_name, r.campaign_id);
+  const rep = new Set([...ids].filter(([, s]) => s.size > 1).map(([nome]) => nome));
+  for (const l of listas) for (const r of l) if (r.campaign_id && rep.has(r.campaign_name)) r.campaign_name = comId(r.campaign_name, r.campaign_id);
+  return rep;
+}
+
+type Plat = { campaign_id?: string; campaign_name: string; publisher_platform?: string; reach?: string };
 /** No nível de campanha a API quase não conta quem viu no Status do WhatsApp (Compizzo out/26: 769 contra 12.835 nos conjuntos);
  *  o Gerenciador conta. Devolve, por campanha, quanto somar ao alcance: WhatsApp dos conjuntos menos o WhatsApp da campanha (14.104 - 769 + 12.835 = 26.170, o do Gerenciador). */
 export function extraWhatsapp(campanhas: Plat[], conjuntos: Plat[]): Map<string, number> {
@@ -110,7 +125,7 @@ export function extraWhatsapp(campanhas: Plat[], conjuntos: Plat[]): Map<string,
 }
 
 /** Alcance e frequência do período inteiro, por campanha (a Meta calcula sem repetir pessoas; alcance diário somado dá número maior). Nome repetido fica de fora. */
-export function mapearPeriodo(rows: { campaign_name: string; reach?: string; frequency?: string; impressions?: string; results?: InsightDia["results"] }[], extra = new Map<string, number>()): { campanha: string; m: Record<string, number> }[] {
+export function mapearPeriodo(rows: { campaign_id?: string; campaign_name: string; reach?: string; frequency?: string; impressions?: string; results?: InsightDia["results"] }[], extra = new Map<string, number>()): { campanha: string; m: Record<string, number> }[] {
   const cont = new Map<string, number>();
   for (const r of rows) cont.set(r.campaign_name, (cont.get(r.campaign_name) ?? 0) + 1);
   return rows.filter((r) => cont.get(r.campaign_name) === 1 && r.reach !== undefined)
