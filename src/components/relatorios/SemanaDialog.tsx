@@ -8,11 +8,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { NOME_REDE, REDES, type Rede } from "@/lib/relatoriosCalculo";
-import { melhorarTexto, type ClienteRel, type ContaRel, type SemanaRel } from "@/lib/relatoriosApi";
+import { gerarSemanaIA, melhorarTexto, type ClienteRel, type ContaRel, type SemanaRel, type SugestaoSemana } from "@/lib/relatoriosApi";
 import { agenciaBadgeStyle, useAgencias } from "@/lib/agencias";
 import { cn } from "@/lib/utils";
 import { Logo } from "./Logo";
 import { Microfone } from "./Microfone";
+import { SugestaoIA } from "./SugestaoIA";
 
 const campo = "h-9 rounded-md border border-input bg-background px-2.5 text-sm";
 const rotuloAjuste = (r: Rede) => `${r === "google" ? "Conversões" : "Resultado"} (${NOME_REDE[r].replace(" Ads", "")})`;
@@ -25,10 +26,10 @@ export const descricaoValida = (s: SemanaRel | undefined, semanaRef: string) => 
  * Campos da semana de UM cliente (texto, ações urgentes, ajuste de números). Salva ao sair do campo.
  * Estado local começa do que está salvo; para recarregar de fora, remonte o componente (`key`).
  */
-export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, mostrarAjustes = true, sugestaoExterna, onLimparExterna }: {
+export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, mostrarAjustes = true, sugestaoExterna, onLimparExterna, onMudarExterna }: {
   id: string; semana: SemanaRel | undefined; semanaRef: string; ligadas: Rede[]; onSalvar: (s: SemanaRel) => Promise<void>; mostrarAjustes?: boolean;
   /** Sugestão gerada pelo "Melhorar tudo com IA"; aprovar/manter chama onLimparExterna. */
-  sugestaoExterna?: string; onLimparExterna?: () => void;
+  sugestaoExterna?: SugestaoSemana; onLimparExterna?: () => void; onMudarExterna?: (s: SugestaoSemana) => void;
 }) {
   const atual = semana && semana.semana === semanaRef ? semana : undefined;
   const [descricao, setDescricao] = useState(atual?.descricao ?? "");
@@ -38,18 +39,19 @@ export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, mostrar
     atual?.ajustes?.length ? atual.ajustes.map((a) => ({ rede: a.rede, valor: String(a.valor) })) : [{ rede: ligadas[0] ?? "google", valor: "" }],
   );
 
-  const [sugestaoLocal, setSugestao] = useState<string | null>(null);
+  const [sugestaoLocal, setSugestao] = useState<SugestaoSemana | null>(null);
   const sugestao = sugestaoLocal ?? sugestaoExterna ?? null;
+  const mudarSugestao = (s: SugestaoSemana) => (sugestaoLocal ? setSugestao(s) : onMudarExterna?.(s));
   const fecharSugestao = () => { setSugestao(null); onLimparExterna?.(); };
   const [melhorando, setMelhorando] = useState(false);
   const melhorar = async () => {
     setMelhorando(true);
-    try { setSugestao(await melhorarTexto(descricao)); }
+    try { setSugestao({ texto: await melhorarTexto(descricao) }); }
     catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível melhorar o texto."); }
     finally { setMelhorando(false); }
   };
 
-  const salvar = async (d = descricao, a = acoes, aj = ajustes) => {
+  const salvar = async (d = descricao, a = acoes, aj = ajustes, rec?: { proximos: string[]; fechamento: string }) => {
     const novo = {
       descricao: d,
       acoes: a.map((x) => x.trim()).filter(Boolean),
@@ -57,8 +59,8 @@ export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, mostrar
     };
     // Há uma linha por cliente no banco: sair do campo sem mudar nada, olhando outro período, apagaria a semana salva.
     const salvo = { descricao: atual?.descricao ?? "", acoes: atual?.acoes ?? [], ajustes: (atual?.ajustes ?? []).map((x) => ({ rede: x.rede, valor: x.valor })) };
-    if (JSON.stringify(novo) === JSON.stringify(salvo)) return;
-    await onSalvar({ semana: semanaRef, ...novo, recomendacoes: atual?.recomendacoes ?? [], fechamento: atual?.fechamento ?? "" });
+    if (!rec && JSON.stringify(novo) === JSON.stringify(salvo)) return;
+    await onSalvar({ semana: semanaRef, ...novo, recomendacoes: rec ? rec.proximos : atual?.recomendacoes ?? [], fechamento: rec ? rec.fechamento : atual?.fechamento ?? "" });
   };
 
   return (
@@ -79,14 +81,15 @@ export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, mostrar
           <Microfone className="absolute bottom-2 right-2" onParcial={setParcial} onTexto={(t) => { const novo = descricao.trim() ? `${descricao.trimEnd()}\n${t}` : t; setDescricao(novo); void salvar(novo); }} />
         </div>
         {sugestao !== null && (
-          <div className="space-y-2 rounded-md border border-primary/40 bg-primary/5 p-2.5">
-            <p className="text-xs font-medium text-muted-foreground">Sugestão da IA</p>
-            <p className="whitespace-pre-wrap text-sm">{sugestao}</p>
-            <div className="flex gap-2">
-              <Button type="button" size="sm" onClick={() => { setDescricao(sugestao); void salvar(sugestao); fecharSugestao(); }}>Aprovar mudança</Button>
-              <Button type="button" size="sm" variant="ghost" onClick={fecharSugestao}>Manter anterior</Button>
-            </div>
-          </div>
+          <SugestaoIA
+            titulo="Sugestão da IA" valor={sugestao} onMudar={mudarSugestao} rotuloDescartar="Manter anterior" onDescartar={fecharSugestao}
+            onAprovar={(v) => {
+              const d = v.texto ?? descricao;
+              setDescricao(d);
+              void salvar(d, acoes, ajustes, v.proximos ? { proximos: v.proximos, fechamento: v.fechamento ?? "" } : undefined);
+              fecharSugestao();
+            }}
+          />
         )}
       </div>
       <div className={cn("grid gap-4", mostrarAjustes && "sm:grid-cols-2")}>
@@ -140,7 +143,7 @@ export function SemanaDialog({ aberto, onFechar, alvo, contas, semanas, semanaRe
 }) {
   const { meta } = useAgencias();
   const [ag, setAg] = useState("Todas");
-  const [sugs, setSugs] = useState<Record<string, string>>({});
+  const [sugs, setSugs] = useState<Record<string, SugestaoSemana>>({});
   const [progresso, setProgresso] = useState<{ feitos: number; total: number } | null>(null);
   const [versao, setVersao] = useState(0);
   const lista = alvo.filter((c) => ag === "Todas" || agLabel(c) === ag);
@@ -159,7 +162,7 @@ export function SemanaDialog({ aberto, onFechar, alvo, contas, semanas, semanaRe
     const worker = async () => {
       for (let c = fila.shift(); c; c = fila.shift()) {
         try {
-          const novo = await melhorarTexto(semanas[c.id].descricao, await contextoDe(c));
+          const novo = await gerarSemanaIA(semanas[c.id].descricao, await contextoDe(c), semanas[c.id].acoes);
           setSugs((m) => ({ ...m, [c.id]: novo }));
         } catch (e) { erros.push(`${c.nome}: ${e instanceof Error ? e.message : "falhou"}`); }
         setProgresso({ feitos: ++feitos, total });
@@ -173,7 +176,7 @@ export function SemanaDialog({ aberto, onFechar, alvo, contas, semanas, semanaRe
   const aprovarTodas = () => {
     for (const c of lista) {
       const novo = sugs[c.id];
-      if (novo !== undefined) void onSalvar(c.id, { ...semanas[c.id], semana: semanaRef, descricao: novo });
+      if (novo !== undefined) void onSalvar(c.id, { ...semanas[c.id], semana: semanaRef, descricao: novo.texto?.trim() || semanas[c.id].descricao, recomendacoes: novo.proximos?.map((p) => p.trim()).filter(Boolean) ?? semanas[c.id].recomendacoes, fechamento: novo.fechamento?.trim() ?? semanas[c.id].fechamento });
     }
     setSugs((m) => { const n = { ...m }; for (const c of lista) delete n[c.id]; return n; });
     setVersao((v) => v + 1); // CamposSemana guarda o texto em estado local: remonta para mostrar o aprovado
@@ -206,7 +209,7 @@ export function SemanaDialog({ aberto, onFechar, alvo, contas, semanas, semanaRe
                   <Badge variant="outline" style={agenciaBadgeStyle(meta(c.agencia)?.hex)}>{agLabel(c)}</Badge>
                   <span className="ml-auto flex items-center gap-2">{ligadas.map((r) => <Logo key={r} rede={r} size={18} />)}</span>
                 </div>
-                <CamposSemana id={c.id} semana={semanas[c.id]} semanaRef={semanaRef} ligadas={ligadas} onSalvar={(s) => onSalvar(c.id, s)} sugestaoExterna={sugs[c.id]} onLimparExterna={() => limpar(c.id)} />
+                <CamposSemana id={c.id} semana={semanas[c.id]} semanaRef={semanaRef} ligadas={ligadas} onSalvar={(s) => onSalvar(c.id, s)} sugestaoExterna={sugs[c.id]} onLimparExterna={() => limpar(c.id)} onMudarExterna={(v) => setSugs((m) => ({ ...m, [c.id]: v }))} />
               </li>
             );
           })}

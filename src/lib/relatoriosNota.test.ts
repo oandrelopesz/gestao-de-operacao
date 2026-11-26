@@ -55,3 +55,21 @@ test("com mais de um tipo de resultado, o custo também leva o tipo", () => {
   assert.match(m, /\| Custo por resultado \(compras\) \|/);
   assert.match(m, /\| Custo por resultado \(conversas iniciadas\) \|/);
 });
+
+test("próximos passos: seção própria com as recomendações e a frase final; sem elas, usa as ações digitadas; vazio não cria seção", () => {
+  const com = montarNotas({ ...entrada, acoes: ["Repor saldo"], recomendacoes: ["Acompanhar as conversas", "Manter o saldo"], fechamento: "Semana firme!" }, "t", "2026-11-25")[0].conteudo;
+  assert.match(com, /## Contexto da semana\n[\s\S]*?\n\n## Próximos passos\n- Acompanhar as conversas\n- Manter o saldo\n\nSemana firme!\n\n## Relatório enviado/);
+  assert.doesNotMatch(com, /Repor saldo/);
+  const acoes = montarNotas({ ...entrada, acoes: ["Repor saldo"] }, "t", "2026-11-25")[0].conteudo;
+  assert.match(acoes, /## Próximos passos\n- Repor saldo\n\n## Relatório enviado/);
+  assert.doesNotMatch(montarNotas(entrada, "t", "2026-11-25")[0].conteudo, /Próximos passos/);
+});
+
+test("os números da nota não mudam com os próximos passos: só a seção nova aparece", () => {
+  const semana = montarNotas(entrada, "t", "2026-11-25");
+  const ia = montarNotas({ ...entrada, recomendacoes: ["Acompanhar as conversas"], fechamento: "Semana firme!" }, "t", "2026-11-25");
+  semana.forEach((n, i) => {
+    assert.deepEqual(ia[i].totais, n.totais); // frontmatter e totais idênticos
+    assert.equal(ia[i].conteudo.replace(/## Próximos passos\n[\s\S]*?\n\n(?=## Relatório enviado)/, ""), n.conteudo); // tabelas e todo o resto idênticos
+  });
+});

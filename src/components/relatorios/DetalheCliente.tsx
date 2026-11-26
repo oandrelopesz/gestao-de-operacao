@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { METRICAS, NOME_REDE, REDES, calcular, formatar, textoVariacao, variacao, type Linha, type Rede } from "@/lib/relatoriosCalculo";
+import { SugestaoIA } from "./SugestaoIA";
 import { linhasDaConta, recomendarProximos, type ClienteRel, type ContaRel, type GeradoRel, type SemanaRel, type TemplateRel, type UsoRel } from "@/lib/relatoriosApi";
 import { gerarRelatorio } from "@/lib/relatoriosFormato";
 import { montarEntrada, type ArgsMontar } from "@/lib/relatoriosMontar";
@@ -168,19 +169,15 @@ export function DetalheCliente({ cliente, agencia, contas, templates, uso, seman
           <Button size="sm" variant="outline" className={cn(!(minhas.length > 0 && !carregando && !("erro" in entrada)) && "ml-auto")} disabled={!texto || carregando} onClick={copiar}>{copiado ? <><Check className="mr-1.5 h-4 w-4 text-emerald-500" />Copiado</> : <><Copy className="mr-1.5 h-4 w-4" />Copiar para WhatsApp</>}</Button>
         </div>
         {sugRec && (
-          <div className="m-3 space-y-2 rounded-md border border-primary/40 bg-primary/5 p-2.5">
-            <p className="text-xs font-medium text-muted-foreground">Sugestão da IA: Recomendações e Próximos Passos</p>
-            <ul className="space-y-1 text-sm">{sugRec.proximos.map((p, i) => <li key={i}>- {p}</li>)}</ul>
-            <p className="text-sm">{sugRec.fechamento}</p>
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" size="sm" onClick={() => guardarRec(sugRec)}>Aprovar mudança</Button>
-              <Button type="button" size="sm" variant="outline" disabled={pensando} onClick={gerarRec}>Gerar outra</Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => setSugRec(null)}>Descartar</Button>
-            </div>
+          <div className="m-3">
+            <SugestaoIA
+              titulo="Sugestão da IA: Recomendações e Próximos Passos" valor={sugRec} onMudar={(v) => setSugRec({ proximos: v.proximos ?? [], fechamento: v.fechamento ?? "" })}
+              onAprovar={(v) => guardarRec({ proximos: v.proximos ?? [], fechamento: v.fechamento ?? "" })} onDescartar={() => setSugRec(null)} ocupado={pensando} onOutra={gerarRec}
+            />
           </div>
         )}
         {temRec && !sugRec && (
-          <p className="px-3 pt-2 text-xs text-muted-foreground">Recomendações da IA em uso no relatório. <button type="button" className="underline" onClick={() => guardarRec(null)}>Remover e voltar às ações digitadas</button></p>
+          <p className="px-3 pt-2 text-xs text-muted-foreground">Recomendações da IA em uso no relatório. <button type="button" className="underline" onClick={() => setSugRec({ proximos: semanaAtual.recomendacoes ?? [], fechamento: semanaAtual.fechamento ?? "" })}>Editar</button> · <button type="button" className="underline" onClick={() => guardarRec(null)}>Remover e voltar às ações digitadas</button></p>
         )}
         {minhas.length === 0 ? (
           <p className="p-4 text-sm text-muted-foreground">Ligue uma conta para ver a prévia.</p>

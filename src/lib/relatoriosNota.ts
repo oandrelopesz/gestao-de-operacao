@@ -84,6 +84,8 @@ export function montarNotas(e: EntradaRelatorio, texto: string, hoje: string): N
     }
     const ctx = bullets(e.semana);
     corpo.push("## Contexto da semana", ...(ctx.length ? ctx : ["- Sem contexto registrado"]), "");
+    const passos = (e.recomendacoes?.length ? e.recomendacoes : e.acoes).map((a) => a.trim()).filter(Boolean);
+    if (passos.length) corpo.push("## Próximos passos", ...passos.map((a) => `- ${a}`), ...(e.fechamento?.trim() ? ["", e.fechamento.trim()] : []), "");
     const cerca = texto.includes("```") ? "````" : "```";
     corpo.push("## Relatório enviado", `${cerca}text`, texto, cerca, "");
     return {

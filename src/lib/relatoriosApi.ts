@@ -168,6 +168,15 @@ export async function recomendarProximos(relatorio: string, semana: string, pedi
   return { proximos: j.proximos, fechamento: j.fechamento };
 }
 
+/** Sugestão da IA para a semana de um cliente: cada campo só existe se aquela geração o trouxe. */
+export interface SugestaoSemana { texto?: string; proximos?: string[]; fechamento?: string }
+
+/** "Melhorar tudo": UMA geração com resumo da semana, próximos passos e frase final. A função recusa se a IA inventar número. */
+export async function gerarSemanaIA(texto: string, relatorio: string, pedidos: string[]): Promise<Required<SugestaoSemana>> {
+  const j = await chamarFuncao("relatorios-ia", JSON.stringify({ modo: "semana", texto, relatorio, pedidos }), "application/json", "Não foi possível melhorar a semana.");
+  return { texto: j.texto, proximos: j.proximos, fechamento: j.fechamento };
+}
+
 /** Botão "Sincronizar": relê as contas da Meta e grava dia a dia o que a tela mostra (período e comparação) de cada conta ligada a cliente, mais o alcance dos `periodos` (alcance não se soma dia a dia). Uma chamada por BM e janela, para não estourar o tempo da função. */
 export async function sincronizarMeta(periodos: [string, string][]): Promise<{ contas: number; linhas: number; erros: string[] }> {
   const { data: sessao } = await supabase.auth.getSession();

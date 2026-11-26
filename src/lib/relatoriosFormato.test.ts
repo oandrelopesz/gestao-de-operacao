@@ -116,3 +116,12 @@ test("recomendações da IA substituem as ações digitadas e a frase final fech
   assert.doesNotMatch(com, /Repor saldo do Google/);
   assert.doesNotMatch(gerarRelatorio({ ...base, plataformas, acoes: [], fechamento: "Sozinha" }), /Sozinha/); // sem tópicos, sem frase
 });
+
+test("os números do relatório não mudam com recomendações da IA: só a seção de próximos passos troca", () => {
+  const plataformas = [{ rede: "google" as const, metricas: ["Investimento", "Cliques", "Conversões"], campanhas: [{ nome: "C", atual: { investimento: 300, cliques: 60, conversoes: 6 }, anterior: { investimento: 200, cliques: 50, conversoes: 3 } }] }];
+  const sem = gerarRelatorio({ ...base, plataformas });
+  const com = gerarRelatorio({ ...base, plataformas, recomendacoes: ["Acompanhar as conversas"], fechamento: "Semana firme!" });
+  const antes = (t: string) => t.split("🧭 Recomendações e Próximos Passos")[0];
+  assert.equal(antes(com), antes(sem)); // tudo acima da seção é idêntico: métricas, variações, resumo
+  assert.notEqual(com, sem);
+});
