@@ -120,7 +120,8 @@ export function EditorNota({ doc, textoAntigo, onChange, autoFocus }: Props) {
   useEffect(() => {
     if (!editor || editor.isDestroyed) return;
     const atual = JSON.stringify(editor.getJSON());
-    const novo = doc ?? textoParaDoc(textoAntigo);
+    // Mesma separação do conteúdo inicial: sem ela este efeito recarregava o doc cru e desfazia as linhas (issue #2)
+    const novo = separarLinhas(doc ?? textoParaDoc(textoAntigo));
     if (JSON.stringify(novo) !== atual && !editor.isFocused) editor.commands.setContent(novo, { emitUpdate: false });
   }, [doc, textoAntigo, editor]);
 
