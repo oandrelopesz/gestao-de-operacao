@@ -109,3 +109,9 @@ test("pessoas que lembram do anúncio (estimated_ad_recallers) não somam por di
   const [p] = mapearPeriodo([{ campaign_name: "R", reach: "9000", frequency: "2", results: rec.results }]);
   assert.equal(p.m.resultados_periodo, 570);
 });
+
+test("sem results na Meta: campanha de Cadastros (OUTCOME_LEADS) tem o lead como resultado, não a conversa", () => {
+  const r = { campaign_name: "F", date_start: "2026-11-01", spend: "10", actions: [{ action_type: "lead", value: "2" }, { action_type: "onsite_conversion.messaging_conversation_started_7d", value: "1" }] };
+  assert.equal(mapearInsights([r as never], [{ name: "F", objective: "OUTCOME_LEADS" }])[0].m.resultados, 2);
+  assert.equal(mapearInsights([r as never], [{ name: "F", objective: "OUTCOME_ENGAGEMENT" }])[0].m.resultados, 1);
+});

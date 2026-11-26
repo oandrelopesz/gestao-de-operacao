@@ -8,7 +8,7 @@ export interface InsightDia {
   inline_link_clicks?: string; instagram_profile_visits?: unknown; instagram_profile_follow?: unknown; reach?: string; frequency?: string; actions?: Acao[]; action_values?: Acao[];
   results?: { indicator?: string; values?: { value?: string }[] }[];
 }
-export interface Campanha { id?: string; name: string; effective_status?: string; daily_budget?: string; lifetime_budget?: string }
+export interface Campanha { id?: string; objective?: string; name: string; effective_status?: string; daily_budget?: string; lifetime_budget?: string }
 export type Linha = { campanha: string; data: string; m: Record<string, number> };
 
 const n = (v: unknown) => { const x = Number(v); return Number.isFinite(x) && x >= 0 ? x : 0; };
@@ -41,7 +41,7 @@ export function tipoResultado(indicator: string | undefined): number | undefined
 const naoSoma = (i: string | undefined) => i === "reach" || i === "estimated_ad_recallers";
 const tipoDe = (r: { results?: { indicator?: string }[] }) => tipoResultado(r.results?.find((x) => x?.indicator)?.indicator);
 
-/** Resultado = conversa iniciada (mensagem); sem ela, lead. Leads = lead do formulário/site. */
+/** Sem o campo `results`: campanha de objetivo Cadastros (OUTCOME_LEADS) = lead (PV c01 = 14 no Gerenciador, 26/11); as demais = conversa iniciada; sem ela, lead. Leads = lead do formulário/site. */
 export function mapearInsights(rows: InsightDia[], campanhas: Campanha[]): Linha[] {
   const porNome = new Map(campanhas.map((c) => [c.name, c]));
   // Campo `results` do Insights = a coluna "Resultados" do Gerenciador, qualquer que seja o objetivo (mensagem, lead, compra...).
@@ -54,7 +54,7 @@ export function mapearInsights(rows: InsightDia[], campanhas: Campanha[]): Linha
     const lead = acao(r.actions, ["lead", "onsite_conversion.lead_grouped"]);
     const m: Record<string, number> = {
       investimento: n(r.spend), impressoes: n(r.impressions), cliques: n(r.clicks), cliques_link: n(r.inline_link_clicks),
-      resultados: comResults ? dosResults(r) : conversa ?? lead ?? 0, leads: lead ?? 0,
+      resultados: comResults ? dosResults(r) : porNome.get(r.campaign_name)?.objective === "OUTCOME_LEADS" ? lead ?? conversa ?? 0 : conversa ?? lead ?? 0, leads: lead ?? 0,
     };
     const ra = (r.results ?? []).filter((x) => naoSoma(x?.indicator));
     if (ra.length) m.resultados_periodo = ra.reduce((t, x) => t + n(x?.values?.[0]?.value), 0); // só vale quando o período é este dia

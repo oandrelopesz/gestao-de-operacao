@@ -107,7 +107,7 @@ Deno.serve(async (req) => {
         for (const c of contas ?? []) {
           try {
             const act = `act_${c.conta_id}`;
-            const campanhas = await comHomonimasConhecidas(sb, c.id, await pegar<Campanha>(token, `${act}/campaigns`, { fields: "id,name,effective_status,daily_budget,lifetime_budget" }));
+            const campanhas = await comHomonimasConhecidas(sb, c.id, await pegar<Campanha>(token, `${act}/campaigns`, { fields: "id,name,objective,effective_status,daily_budget,lifetime_budget" }));
             const porPeriodo: Record<string, Record<string, Record<string, number>>> = {};
             const indicadores: Record<string, string> = {};
             for (const [ini, fim] of periodos) {
@@ -149,7 +149,7 @@ Deno.serve(async (req) => {
               pegar<InsightDia>(token, `${act}/insights`, {
                 level: "campaign", time_increment: "1", time_range: JSON.stringify({ since: dia(desde), until: dia(ate) }),
                 fields: "campaign_id,campaign_name,spend,impressions,clicks,inline_link_clicks,instagram_profile_visits,instagram_profile_follow,reach,frequency,results,actions,action_values" }),
-              pegar<Campanha>(token, `${act}/campaigns`, { fields: "id,name,effective_status,daily_budget,lifetime_budget" }),
+              pegar<Campanha>(token, `${act}/campaigns`, { fields: "id,name,objective,effective_status,daily_budget,lifetime_budget" }),
             ]);
             const campanhas = await comHomonimasConhecidas(sb, c.id, campanhasAPI);
             const agora = new Date().toISOString();
