@@ -249,6 +249,13 @@ function RelatoriosPage() {
       <div ref={grade} className="grid gap-4 lg:grid-cols-[360px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
         <div className="flex min-h-0 flex-col gap-3">
           <div className="shrink-0 space-y-2 rounded-lg border bg-card/40 p-2.5">
+            <Button variant="outline" className="w-full px-2" disabled={alvo.length === 0} onClick={() => setDlgSemana(true)}>
+              <ListChecks className="mr-1.5 h-4 w-4 shrink-0" /><span className="truncate">Preencher semana</span>
+              {faltam.length > 0 && <span className="ml-1.5 rounded bg-amber-500/20 px-1.5 text-xs text-amber-700 dark:text-amber-300">{faltam.length}</span>}
+            </Button>
+            <p className={cn("text-xs", faltam.length ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground")}>
+              {alvo.length === 0 ? "Nenhum cliente com conta ligada" : faltam.length ? `Faltam ${faltam.length} de ${alvo.length} descrições da semana` : `${alvo.length} de ${alvo.length} descrições preenchidas`}
+            </p>
             <Button className="w-full" disabled={!podeGerar} onClick={gerar}>
               <Sparkles className="mr-1.5 h-4 w-4" />{gerando ? "Gerando..." : "Gerar relatórios"}{alvo.length > 0 && <span className="ml-1.5 rounded bg-primary-foreground/20 px-1.5 text-xs">{alvo.length}</span>}
             </Button>
@@ -265,13 +272,6 @@ function RelatoriosPage() {
                 {gravacoes.filter((x) => x.status === "erro").map((x) => <span key={x.id} className="block text-destructive">{x.cliente_nome} ({x.plataforma}): {x.erro}</span>)}
               </p>
             )}
-            <Button variant="outline" className="w-full px-2" disabled={alvo.length === 0} onClick={() => setDlgSemana(true)}>
-              <ListChecks className="mr-1.5 h-4 w-4 shrink-0" /><span className="truncate">Preencher semana</span>
-              {faltam.length > 0 && <span className="ml-1.5 rounded bg-amber-500/20 px-1.5 text-xs text-amber-700 dark:text-amber-300">{faltam.length}</span>}
-            </Button>
-            <p className={cn("text-xs", faltam.length ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground")}>
-              {alvo.length === 0 ? "Nenhum cliente com conta ligada" : faltam.length ? `Faltam ${faltam.length} de ${alvo.length} descrições da semana` : `${alvo.length} de ${alvo.length} descrições preenchidas`}
-            </p>
           </div>
           <select className="h-9 shrink-0 rounded-md border border-input bg-background px-2.5 text-sm" aria-label="Ordenar clientes" value={ordem} onChange={(e) => setOrdem(e.target.value as keyof typeof ORDENS)}>
             {Object.entries(ORDENS).map(([k, v]) => <option key={k} value={k}>Ordenar: {v}</option>)}
