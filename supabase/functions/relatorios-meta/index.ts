@@ -5,7 +5,7 @@
 // POST { acao: "sincronizar", dias?: 1..62, bm?: string, periodos?: [[ini,fim],..] }  grava (e, em `periodos`, alcance do período fechado) campanha x dia das contas ligadas a cliente (padrão 7 dias)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.21.0";
 import { acessoLiberado } from "../_comum/acesso.ts";
-import { type Campanha, type InsightDia, mapearInsights, mapearPeriodo, tiposDeAcao, valoresDeAcao } from "./mapear.ts";
+import { type Campanha, type InsightDia, extraWhatsapp, mapearInsights, mapearPeriodo, tiposDeAcao, valoresDeAcao } from "./mapear.ts";
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const API = `https://graph.facebook.com/${Deno.env.get("META_API_VERSION") || "v24.0"}`;
@@ -104,8 +104,13 @@ Deno.serve(async (req) => {
             // Alcance e frequência de cada período pedido (linha fechada data..data_fim; dia único já vem na linha do dia).
             let periodosGravados = 0;
             for (const [ini, fim] of periodos) {
+              const tr = JSON.stringify({ since: ini, until: fim });
+              const plat = { time_range: tr, fields: "campaign_name,reach", breakdowns: "publisher_platform" };
+              const campPlat = await pegar<Parameters<typeof extraWhatsapp>[0][number]>(token, `${act}/insights`, { level: "campaign", ...plat });
+              const conjPlat = campPlat.some((r) => r.publisher_platform === "whatsapp") // ponytail: só consulta os conjuntos quando a campanha rodou no WhatsApp
+                ? await pegar<Parameters<typeof extraWhatsapp>[1][number]>(token, `${act}/insights`, { level: "adset", ...plat }) : [];
               const lin = mapearPeriodo(await pegar<Parameters<typeof mapearPeriodo>[0][number]>(token, `${act}/insights`, {
-                level: "campaign", time_range: JSON.stringify({ since: ini, until: fim }), fields: "campaign_name,reach,frequency,results" }));
+                level: "campaign", time_range: tr, fields: "campaign_name,reach,frequency,impressions,results" }), extraWhatsapp(campPlat, conjPlat));
               if (!lin.length) continue;
               const { error: e } = await sb.from("relatorios_metricas_dia").upsert(
                 lin.map((l) => ({ conta: c.id, campanha: l.campanha, data: ini, data_fim: fim, m: l.m, atualizado_em: agora })), { onConflict: "conta,campanha,data,data_fim" });

@@ -99,15 +99,27 @@ export function valoresDeAcao(rows: InsightDia[], re: RegExp): Record<string, nu
   return out;
 }
 
+type Plat = { campaign_name: string; publisher_platform?: string; reach?: string };
+/** No nível de campanha a API quase não conta quem viu no Status do WhatsApp (Compizzo out/26: 769 contra 12.835 nos conjuntos);
+ *  o Gerenciador conta. Devolve, por campanha, quanto somar ao alcance: WhatsApp dos conjuntos menos o WhatsApp da campanha (14.104 - 769 + 12.835 = 26.170, o do Gerenciador). */
+export function extraWhatsapp(campanhas: Plat[], conjuntos: Plat[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const r of conjuntos) if (r.publisher_platform === "whatsapp") out.set(r.campaign_name, (out.get(r.campaign_name) ?? 0) + n(r.reach));
+  for (const r of campanhas) if (r.publisher_platform === "whatsapp" && out.has(r.campaign_name)) out.set(r.campaign_name, out.get(r.campaign_name)! - n(r.reach));
+  return out;
+}
+
 /** Alcance e frequência do período inteiro, por campanha (a Meta calcula sem repetir pessoas; alcance diário somado dá número maior). Nome repetido fica de fora. */
-export function mapearPeriodo(rows: { campaign_name: string; reach?: string; frequency?: string; results?: InsightDia["results"] }[]): { campanha: string; m: Record<string, number> }[] {
+export function mapearPeriodo(rows: { campaign_name: string; reach?: string; frequency?: string; impressions?: string; results?: InsightDia["results"] }[], extra = new Map<string, number>()): { campanha: string; m: Record<string, number> }[] {
   const cont = new Map<string, number>();
   for (const r of rows) cont.set(r.campaign_name, (cont.get(r.campaign_name) ?? 0) + 1);
   return rows.filter((r) => cont.get(r.campaign_name) === 1 && r.reach !== undefined)
     .map((r) => {
-      const m: Record<string, number> = { alcance: n(r.reach), frequencia: n(r.frequency) };
+      const mais = extra.get(r.campaign_name) ?? 0;
+      const alcance = n(r.reach) + mais;
+      const m: Record<string, number> = { alcance, frequencia: mais && alcance > 0 ? n(r.impressions) / alcance : n(r.frequency) };
       const ra = (r.results ?? []).filter((x) => x?.indicator === "reach");
-      if (ra.length) m.resultados_periodo = ra.reduce((t, x) => t + n(x?.values?.[0]?.value), 0); // resultado = alcance: vale o do período inteiro
+      if (ra.length) m.resultados_periodo = ra.reduce((t, x) => t + n(x?.values?.[0]?.value), 0) + mais; // resultado = alcance: vale o do período inteiro
       const tipo = tipoDe(r);
       if (tipo !== undefined) m.resultado_tipo = tipo;
       return { campanha: r.campaign_name, m };

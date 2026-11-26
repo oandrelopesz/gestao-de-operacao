@@ -1,7 +1,7 @@
 // rodar com: node --test supabase/functions/relatorios-meta/mapear.test.ts
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mapearInsights, mapearPeriodo, tiposDeAcao, tipoResultado } from "./mapear.ts";
+import { extraWhatsapp, mapearInsights, mapearPeriodo, tiposDeAcao, tipoResultado } from "./mapear.ts";
 
 test("tipo do resultado: alcance, compra, clique no link; nome repetido não soma o código; indicador novo não se mistura", () => {
   assert.equal(tipoResultado("reach"), 1);
@@ -77,4 +77,15 @@ test("mesmo nome no mesmo dia soma numa linha só", () => {
 test("alcance do período por campanha; nome repetido fica de fora", () => {
   const r = mapearPeriodo([{ campaign_name: "A", reach: "11032", frequency: "4.169054" }, { campaign_name: "B", reach: "1" }, { campaign_name: "B", reach: "2" }]);
   assert.deepEqual(r, [{ campanha: "A", m: { alcance: 11032, frequencia: 4.169054 } }]);
+});
+
+test("alcance do período soma quem viu no WhatsApp pelos conjuntos (Compizzo out/26 = Gerenciador)", () => {
+  const camp = [{ campaign_name: "C", publisher_platform: "instagram", reach: "8604" }, { campaign_name: "C", publisher_platform: "whatsapp", reach: "769" }];
+  const conj = [{ campaign_name: "C", publisher_platform: "whatsapp", reach: "12835" }, { campaign_name: "C", publisher_platform: "facebook", reach: "3440" }];
+  const extra = extraWhatsapp(camp, conj);
+  const [p] = mapearPeriodo([{ campaign_name: "C", reach: "14104", frequency: "2.994257", impressions: "42231" }], extra);
+  assert.equal(p.m.alcance, 26170);
+  assert.equal(p.m.frequencia, 42231 / 26170);
+  const [s] = mapearPeriodo([{ campaign_name: "D", reach: "10", frequency: "2", impressions: "20" }], extra);
+  assert.deepEqual(s.m, { alcance: 10, frequencia: 2 }); // sem WhatsApp, igual à API
 });
