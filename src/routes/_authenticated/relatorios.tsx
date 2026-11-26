@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { BarChart3, FileBarChart, EyeOff, FileText, ListChecks, Pencil, Plug, Plus, RefreshCw, Search, Sparkles, Clock, type LucideIcon } from "lucide-react";
+import { BarChart3, BookOpen, FileBarChart, EyeOff, FileText, ListChecks, Pencil, Plug, Plus, RefreshCw, Search, Sparkles, Clock, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -18,12 +18,13 @@ import { VisibilidadeDialog } from "@/components/relatorios/VisibilidadeDialog";
 import { agenciaBadgeStyle, useAgencias } from "@/lib/agencias";
 import { REDES } from "@/lib/relatoriosCalculo";
 import {
-  atualizarContasMeta, sincronizarMeta, listarClientes, listarContas, listarGerados, listarOcultos, listarSemanas, listarTemplates, listarUso, salvarGerado, salvarSemana, ultimoEnvioGoogle,
-  type ClienteRel, type ContaRel, type GeradoRel, type SemanaRel, type TemplateRel, type UsoRel,
+  atualizarContasMeta, enfileirarGravacoes, listarGravacoes, sincronizarMeta, listarClientes, listarContas, listarGerados, listarOcultos, listarSemanas, listarTemplates, listarUso, salvarGerado, salvarSemana, ultimoEnvioGoogle,
+  type ClienteRel, type ContaRel, type GeradoRel, type GravacaoRel, type SemanaRel, type TemplateRel, type UsoRel,
 } from "@/lib/relatoriosApi";
 import { gerarRelatorio } from "@/lib/relatoriosFormato";
 import { montarEntrada } from "@/lib/relatoriosMontar";
-import { comparativo, segundaDe } from "@/lib/relatoriosPeriodo";
+import { montarNotas } from "@/lib/relatoriosNota";
+import { comparativo, hojeSP, segundaDe } from "@/lib/relatoriosPeriodo";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/relatorios")({ component: RelatoriosPage });
@@ -48,6 +49,8 @@ function RelatoriosPage() {
   const [semanas, setSemanas] = useState<Record<string, SemanaRel>>({});
   const [ocultos, setOcultos] = useState(SEM_OCULTOS);
   const [gerados, setGerados] = useState<Record<string, GeradoRel>>({});
+  const [gravacoes, setGravacoes] = useState<GravacaoRel[]>([]);
+  const [gravando, setGravando] = useState(false);
   const [ultimoEnvio, setUltimoEnvio] = useState<string | null>(null);
   const [carregou, setCarregou] = useState(false);
 
@@ -87,10 +90,10 @@ function RelatoriosPage() {
 
   const recarregar = useCallback(async () => {
     try {
-      const [cl, co, tp, us, se, oc, ge, ue] = await Promise.all([
-        listarClientes(), listarContas(), listarTemplates(), listarUso(), listarSemanas(), listarOcultos(), listarGerados(), ultimoEnvioGoogle(),
+      const [cl, co, tp, us, se, oc, ge, ue, gr] = await Promise.all([
+        listarClientes(), listarContas(), listarTemplates(), listarUso(), listarSemanas(), listarOcultos(), listarGerados(), ultimoEnvioGoogle(), listarGravacoes(),
       ]);
-      setClientes(cl); setContas(co); setTemplates(tp); setUso(us); setSemanas(se); setOcultos(oc); setGerados(ge); setUltimoEnvio(ue);
+      setClientes(cl); setContas(co); setTemplates(tp); setUso(us); setSemanas(se); setOcultos(oc); setGerados(ge); setUltimoEnvio(ue); setGravacoes(gr);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Não foi possível carregar os relatórios.");
     } finally { setCarregou(true); }
@@ -176,6 +179,26 @@ function RelatoriosPage() {
     await recarregar();
   };
 
+  // Enfileira a nota de cada plataforma dos clientes já gerados; o agente local grava no vault do Obsidian.
+  const gravarObsidian = async () => {
+    setGravando(true);
+    try {
+      const notas: Parameters<typeof enfileirarGravacoes>[0] = [];
+      for (const c of alvo) {
+        const g = gerados[c.id];
+        if (!g) continue;
+        const minhas = REDES.flatMap((r) => contas.filter((x) => x.cliente_id === c.id && x.plataforma === r));
+        const entrada = montarEntrada(argsDoCliente({ cliente: c, contas, templates, uso, linhas: await buscarLinhas(minhas, per), periodo: per, semana: semanas[c.id], semanaRef }));
+        if ("erro" in entrada) continue;
+        for (const n of montarNotas(entrada, g.texto, hojeSP())) notas.push({ cliente_id: c.id, cliente_nome: c.nome, plataforma: n.plataforma, nome: n.nome, inicio: n.inicio, fim: n.fim, conteudo: n.conteudo });
+      }
+      const novas = await enfileirarGravacoes(notas);
+      toast.success(novas ? `${novas} ${novas === 1 ? "nota enviada" : "notas enviadas"} para gravar no Obsidian.` : "Nada novo: essas notas já estão na fila ou gravadas.");
+      await recarregar();
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível enfileirar."); }
+    finally { setGravando(false); }
+  };
+
   // Relatório do cliente (sem ações nem recomendações) para a IA entender a semana ao "Melhorar tudo".
   const contextoDe = async (c: ClienteRel) => {
     const minhas = REDES.flatMap((r) => contas.filter((x) => x.cliente_id === c.id && x.plataforma === r));
@@ -229,6 +252,19 @@ function RelatoriosPage() {
             <Button className="w-full" disabled={!podeGerar} onClick={gerar}>
               <Sparkles className="mr-1.5 h-4 w-4" />{gerando ? "Gerando..." : "Gerar relatórios"}{alvo.length > 0 && <span className="ml-1.5 rounded bg-primary-foreground/20 px-1.5 text-xs">{alvo.length}</span>}
             </Button>
+            <Button variant="outline" className="w-full px-2" disabled={gravando || !alvo.some((c) => gerados[c.id])} onClick={() => void gravarObsidian()}>
+              <BookOpen className="mr-1.5 h-4 w-4 shrink-0" /><span className="truncate">{gravando ? "Enviando..." : "Gravar no Obsidian"}</span>
+            </Button>
+            {gravacoes.some((x) => Date.now() - new Date(x.criado_em).getTime() < 24 * 3600 * 1000 || x.status === "erro") && (
+              <p className="text-xs text-muted-foreground">
+                {(() => {
+                  const h = gravacoes.filter((x) => Date.now() - new Date(x.criado_em).getTime() < 24 * 3600 * 1000);
+                  const n = (s: string) => h.filter((x) => x.status === s).length;
+                  return [n("pendente") + n("gravando") ? `${n("pendente") + n("gravando")} na fila` : "", n("gravado") ? `${n("gravado")} gravadas` : "", n("ja_existia") ? `${n("ja_existia")} já existiam` : ""].filter(Boolean).join(" · ");
+                })()}
+                {gravacoes.filter((x) => x.status === "erro").map((x) => <span key={x.id} className="block text-destructive">{x.cliente_nome} ({x.plataforma}): {x.erro}</span>)}
+              </p>
+            )}
             <Button variant="outline" className="w-full px-2" disabled={alvo.length === 0} onClick={() => setDlgSemana(true)}>
               <ListChecks className="mr-1.5 h-4 w-4 shrink-0" /><span className="truncate">Preencher semana</span>
               {faltam.length > 0 && <span className="ml-1.5 rounded bg-amber-500/20 px-1.5 text-xs text-amber-700 dark:text-amber-300">{faltam.length}</span>}

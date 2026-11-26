@@ -108,6 +108,25 @@ export async function importarLinhas(contaId: string, linhas: LinhaImport[]): Pr
 export async function salvarGerado(g: { cliente_id: string; texto: string; ini: string; fim: string; plataformas: Rede[] }): Promise<void> {
   ok(await t("relatorios_gerados").upsert({ ...g, criado_em: new Date().toISOString() }, { onConflict: "cliente_id" }));
 }
+export interface GravacaoRel { id: string; cliente_nome: string; plataforma: string; nome: string; status: "pendente" | "gravando" | "gravado" | "ja_existia" | "erro"; erro: string | null; criado_em: string }
+/** Enfileira as notas; o agente local (tools/vault-agent) grava no Obsidian. Só barra o que já está na fila; nota já gravada volta como "já existia" (se alguém apagou no vault, grava de novo). Erro antigo da mesma nota é substituído. */
+export async function enfileirarGravacoes(notas: { cliente_id: string; cliente_nome: string; plataforma: string; nome: string; inicio: string; fim: string; conteudo: string }[]): Promise<number> {
+  const nomes = notas.map((n) => n.nome);
+  const { data, error } = await t("relatorios_gravacoes").select("nome, cliente_id").in("nome", nomes).in("status", ["pendente", "gravando"]);
+  if (error) throw error;
+  const ja = new Set((data ?? []).map((r: { nome: string; cliente_id: string }) => r.cliente_id + "|" + r.nome));
+  const novas = notas.filter((n) => !ja.has(n.cliente_id + "|" + n.nome));
+  if (novas.length) {
+    ok(await t("relatorios_gravacoes").delete().eq("status", "erro").in("nome", novas.map((n) => n.nome)).in("cliente_id", novas.map((n) => n.cliente_id)));
+    ok(await t("relatorios_gravacoes").insert(novas));
+  }
+  return novas.length;
+}
+export async function listarGravacoes(): Promise<GravacaoRel[]> {
+  const { data, error } = await t("relatorios_gravacoes").select("id, cliente_nome, plataforma, nome, status, erro, criado_em").gte("criado_em", new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString()).order("criado_em", { ascending: false }).limit(100);
+  if (error) throw error;
+  return data ?? [];
+}
 export async function listarGerados(): Promise<Record<string, GeradoRel>> {
   const { data, error } = await t("relatorios_gerados").select("cliente_id, texto, ini, fim, plataformas, criado_em").gte("criado_em", new Date(Date.now() - 24 * 3600 * 1000).toISOString());
   if (error) throw error;
