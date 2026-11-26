@@ -46,6 +46,21 @@ function lerEstado(ed: Editor) {
   };
 }
 
+/**
+ * Colar de um site traz `<br>` dentro de um bloco: cada `<br>` vira parágrafo novo (issue #2). Quando o `<br>` está
+ * num `<div>`/`<span>` solto, embrulha o conteúdo em `<p>` antes, senão o `</p>` sobrando gera um parágrafo vazio.
+ */
+function separarLinhasColadas(html: string): string {
+  const d = new DOMParser().parseFromString(html, "text/html");
+  d.querySelectorAll("br").forEach((br) => {
+    const pai = br.parentElement;
+    if (pai && !br.closest("p,li,h1,h2,h3,h4,h5,h6,pre")) {
+      pai.innerHTML = `<p>${pai.innerHTML}</p>`;
+    }
+  });
+  return d.body.innerHTML.replace(/<br\s*\/?>/gi, "</p><p>");
+}
+
 /** Editor da nota, no estilo Google Docs: formatação, listas, colunas (até 4), imagens e links. */
 export function EditorNota({ doc, textoAntigo, onChange, autoFocus }: Props) {
   const [enviando, setEnviando] = useState(0);
@@ -68,7 +83,7 @@ export function EditorNota({ doc, textoAntigo, onChange, autoFocus }: Props) {
     autofocus: autoFocus ? "end" : false,
     editorProps: {
       // Colar de um site traz <br> dentro do parágrafo: cada <br> vira parágrafo novo (issue #2)
-      transformPastedHTML: (html: string) => html.replace(/<br\s*\/?>/gi, "</p><p>"),
+      transformPastedHTML: separarLinhasColadas,
       attributes: { class: "nota-editor-conteudo focus:outline-none", spellcheck: "true" },
       handlePaste: (_view, event) => {
         const imgs = imagensDe(event.clipboardData?.files);
