@@ -116,3 +116,22 @@ export function juntarTrechos(trechos: [number, number][]): [number, number][] {
 export function docVazio(doc: NoDoc | null | undefined): boolean {
   return !textoDoDoc(doc) && imagensDoDoc(doc).length === 0;
 }
+
+/**
+ * Cada quebra de linha (`hardBreak`) dentro de um parágrafo vira parágrafo novo, para que Título, lista e
+ * citação valham só para a linha escolhida. Notas coladas de sites chegavam como um parágrafo só (issue #2).
+ * Só parágrafos soltos ou dentro de colunas/listas são tocados; títulos e blocos de código ficam como estão.
+ */
+export function separarLinhas(no: NoDoc): NoDoc {
+  if (!no.content) return no;
+  const filhos: NoDoc[] = [];
+  for (const f of no.content) {
+    if (f.type === "paragraph" && f.content?.some((c) => c.type === "hardBreak")) {
+      let atual: NoDoc[] = [];
+      const fecha = () => { filhos.push(atual.length ? { ...f, content: atual } : { ...f, content: undefined }); atual = []; };
+      for (const c of f.content) c.type === "hardBreak" ? fecha() : atual.push(c);
+      fecha();
+    } else filhos.push(separarLinhas(f));
+  }
+  return { ...no, content: filhos };
+}

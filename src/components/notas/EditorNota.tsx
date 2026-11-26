@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { enviarImagemNota } from "@/lib/notas";
-import { textoDoDoc, textoParaDoc, type NoDoc } from "@/lib/notasDoc";
+import { separarLinhas, textoDoDoc, textoParaDoc, type NoDoc } from "@/lib/notasDoc";
 import { extensoesNota } from "@/components/notas/extensoesNota";
 import { MAX_COLUNAS, estadoColunas } from "@/components/notas/extensaoColunas";
 
@@ -56,7 +56,7 @@ export function EditorNota({ doc, textoAntigo, onChange, autoFocus }: Props) {
   // O editor é criado uma vez; colar/soltar imagem chama a versão atual desta função
   const subirRef = useRef<(arquivos: File[], pos?: number) => void>(() => {});
 
-  const conteudoInicial = useMemo(() => doc ?? textoParaDoc(textoAntigo), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const conteudoInicial = useMemo(() => separarLinhas(doc ?? textoParaDoc(textoAntigo)), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const editor = useEditor({
     extensions: extensoesNota(),
@@ -67,6 +67,8 @@ export function EditorNota({ doc, textoAntigo, onChange, autoFocus }: Props) {
     immediatelyRender: true,
     autofocus: autoFocus ? "end" : false,
     editorProps: {
+      // Colar de um site traz <br> dentro do parágrafo: cada <br> vira parágrafo novo (issue #2)
+      transformPastedHTML: (html: string) => html.replace(/<br\s*\/?>/gi, "</p><p>"),
       attributes: { class: "nota-editor-conteudo focus:outline-none", spellcheck: "true" },
       handlePaste: (_view, event) => {
         const imgs = imagensDe(event.clipboardData?.files);

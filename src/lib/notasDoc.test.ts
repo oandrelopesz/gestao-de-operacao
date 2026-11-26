@@ -96,3 +96,17 @@ test("imagensRemovidas reconhece imagens no endereço novo", () => {
   assert.deepEqual(imagensRemovidas(antes, { type: "doc", content: [] }), ["n.webp", "a.webp"]);
   assert.deepEqual(imagensRemovidas(antes, antes), []);
 });
+
+import { separarLinhas } from "./notasDoc.ts";
+
+test("separarLinhas: hardBreak vira parágrafo novo, mesmo dentro de coluna; nota sem quebra fica igual", () => {
+  const t = (text: string) => ({ type: "text", text });
+  const p = (...c: NoDoc[]): NoDoc => ({ type: "paragraph", content: c });
+  const br: NoDoc = { type: "hardBreak" };
+  const doc: NoDoc = { type: "doc", content: [p(t("a"), br, t("b"), br, br, t("c")), { type: "coluna", content: [p(t("x"), br, t("y"))] }] };
+  const r = separarLinhas(doc);
+  assert.deepEqual(r.content?.slice(0, 4).map((n) => n.content?.[0]?.text ?? ""), ["a", "b", "", "c"]);
+  assert.equal(r.content?.[4].content?.length, 2);
+  const limpo: NoDoc = { type: "doc", content: [p(t("a")), p(t("b"))] };
+  assert.deepEqual(separarLinhas(limpo), limpo);
+});
