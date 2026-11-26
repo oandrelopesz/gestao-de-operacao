@@ -37,6 +37,8 @@ export function tipoResultado(indicator: string | undefined): number | undefined
   for (const ch of i) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0;
   return 100 + (h % 900);
 }
+/** Resultados que NÃO somam por dia (a Meta calcula no período inteiro, sem repetir pessoas): alcance e pessoas que lembram do anúncio. */
+const naoSoma = (i: string | undefined) => i === "reach" || i === "estimated_ad_recallers";
 const tipoDe = (r: { results?: { indicator?: string }[] }) => tipoResultado(r.results?.find((x) => x?.indicator)?.indicator);
 
 /** Resultado = conversa iniciada (mensagem); sem ela, lead. Leads = lead do formulário/site. */
@@ -46,7 +48,7 @@ export function mapearInsights(rows: InsightDia[], campanhas: Campanha[]): Linha
   // Se a Meta devolveu o campo em alguma linha, as sem ele têm 0 resultado; se não devolveu em nenhuma, cai na regra antiga.
   const comResults = rows.some((r) => r.results !== undefined);
   // Resultado "alcance" (campanha de reconhecimento) não soma por dia: o do período vem de mapearPeriodo.
-  const dosResults = (r: InsightDia) => (r.results ?? []).reduce((t, x) => t + (x?.indicator === "reach" ? 0 : n(x?.values?.[0]?.value)), 0);
+  const dosResults = (r: InsightDia) => (r.results ?? []).reduce((t, x) => t + (naoSoma(x?.indicator) ? 0 : n(x?.values?.[0]?.value)), 0);
   const linhas = rows.map((r) => {
     const conversa = acao(r.actions, ["onsite_conversion.messaging_conversation_started_7d"]);
     const lead = acao(r.actions, ["lead", "onsite_conversion.lead_grouped"]);
@@ -54,7 +56,7 @@ export function mapearInsights(rows: InsightDia[], campanhas: Campanha[]): Linha
       investimento: n(r.spend), impressoes: n(r.impressions), cliques: n(r.clicks), cliques_link: n(r.inline_link_clicks),
       resultados: comResults ? dosResults(r) : conversa ?? lead ?? 0, leads: lead ?? 0,
     };
-    const ra = (r.results ?? []).filter((x) => x?.indicator === "reach");
+    const ra = (r.results ?? []).filter((x) => naoSoma(x?.indicator));
     if (ra.length) m.resultados_periodo = ra.reduce((t, x) => t + n(x?.values?.[0]?.value), 0); // só vale quando o período é este dia
     const tipo = tipoDe(r);
     if (tipo !== undefined) m.resultado_tipo = tipo;
@@ -133,8 +135,8 @@ export function mapearPeriodo(rows: { campaign_id?: string; campaign_name: strin
       const mais = extra.get(r.campaign_name) ?? 0;
       const alcance = n(r.reach) + mais;
       const m: Record<string, number> = { alcance, frequencia: mais && alcance > 0 ? n(r.impressions) / alcance : n(r.frequency) };
-      const ra = (r.results ?? []).filter((x) => x?.indicator === "reach");
-      if (ra.length) m.resultados_periodo = ra.reduce((t, x) => t + n(x?.values?.[0]?.value), 0) + mais; // resultado = alcance: vale o do período inteiro
+      const ra = (r.results ?? []).filter((x) => naoSoma(x?.indicator));
+      if (ra.length) m.resultados_periodo = ra.reduce((t, x) => t + n(x?.values?.[0]?.value), 0) + (ra.some((x) => x?.indicator === "reach") ? mais : 0); // resultado = alcance: vale o do período inteiro
       const tipo = tipoDe(r);
       if (tipo !== undefined) m.resultado_tipo = tipo;
       return { campanha: r.campaign_name, m };

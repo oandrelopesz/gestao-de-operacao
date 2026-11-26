@@ -100,3 +100,12 @@ test("alcance do período soma quem viu no WhatsApp pelos conjuntos (Compizzo ou
   const [s] = mapearPeriodo([{ campaign_name: "D", reach: "10", frequency: "2", impressions: "20" }], extra);
   assert.deepEqual(s.m, { alcance: 10, frequencia: 2 }); // sem WhatsApp, igual à API
 });
+
+test("pessoas que lembram do anúncio (estimated_ad_recallers) não somam por dia: valem pelo período", () => {
+  const rec = { campaign_name: "R", date_start: "2026-11-20", spend: "10", results: [{ indicator: "estimated_ad_recallers", values: [{ value: "570" }] }] };
+  const [d] = mapearInsights([rec as never], []);
+  assert.equal(d.m.resultados, 0);
+  assert.equal(d.m.resultados_periodo, 570);
+  const [p] = mapearPeriodo([{ campaign_name: "R", reach: "9000", frequency: "2", results: rec.results }]);
+  assert.equal(p.m.resultados_periodo, 570);
+});

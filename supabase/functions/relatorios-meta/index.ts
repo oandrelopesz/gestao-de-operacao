@@ -2,7 +2,8 @@
 // Meta Ads só leitura (ads_read) para os Relatórios. Único lugar do sistema que chama a Graph API para isso.
 // Token por BM em secrets (nome em relatorios_meta_bms.secret). O token nunca sai desta função: nem na resposta, nem em erro.
 // POST { acao: "validar", bm?: string }               lista as contas que cada token enxerga e registra em relatorios_contas
-// POST { acao: "sincronizar", dias?: 1..62, bm?: string, periodos?: [[ini,fim],..] }  grava (e, em `periodos`, alcance do período fechado) campanha x dia das contas ligadas a cliente (padrão 7 dias)
+// POST { acao: "conferir", periodos: [[ini,fim],..], bm?, conta? }  SÓ LEITURA: totais por campanha de cada período (conferência contra o banco)
+// POST { acao: "sincronizar", dias?: 1..62, bm?: string, conta?: string, periodos?: [[ini,fim],..] }  grava (e, em `periodos`, alcance do período fechado) campanha x dia das contas ligadas a cliente (padrão 7 dias)
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.21.0";
 import { acessoLiberado } from "../_comum/acesso.ts";
 import { type Campanha, type InsightDia, comId, extraWhatsapp, mapearInsights, nomesUnicos, mapearPeriodo, tiposDeAcao, valoresDeAcao } from "./mapear.ts";
@@ -47,13 +48,35 @@ async function pegar<T>(token: string, caminho: string, params: Record<string, s
 
 const dia = (d: Date) => d.toISOString().slice(0, 10);
 
+/** O nome com `#ID` fica estável: se a conta já tem linhas `Nome #123456` no banco, `Nome` é homônima mesmo numa janela em que só uma delas teve gasto
+ *  (sem isso a mesma campanha trocava de nome conforme a janela e o período somava em dobro). Devolve a lista com as "fantasmas" de ID desconhecido, só para o nomesUnicos enxergar a repetição. */
+// deno-lint-ignore no-explicit-any
+async function comHomonimasConhecidas(sb: any, contaId: string, campanhas: Campanha[]): Promise<Campanha[]> {
+  const { data } = await sb.from("relatorios_metricas_dia").select("campanha").eq("conta", contaId).like("campanha", "% #______").limit(1000); // ponytail: 1000 linhas bastam para achar os nomes; paginar se uma conta tiver mais
+  const bases = new Set<string>((data ?? []).filter((r: { campanha: string }) => / #\d{6}$/.test(r.campanha)).map((r: { campanha: string }) => r.campanha.replace(/ #\d{6}$/, "")).filter((n: string, i: number, a: string[]) => n && a.indexOf(n) === i));
+  return [...campanhas, ...[...bases].map((name) => ({ id: "conhecida", name }))];
+}
+
+/** Alcance e frequência de um período fechado, por campanha (com a correção do Status do WhatsApp). Só leitura. */
+async function alcanceDoPeriodo(token: string, act: string, ini: string, fim: string, campanhas: Campanha[]) {
+  const tr = JSON.stringify({ since: ini, until: fim });
+  const plat = { time_range: tr, fields: "campaign_id,campaign_name,reach", breakdowns: "publisher_platform" };
+  const campPlat = await pegar<Parameters<typeof extraWhatsapp>[0][number]>(token, `${act}/insights`, { level: "campaign", ...plat });
+  const conjPlat = campPlat.some((r) => r.publisher_platform === "whatsapp") // ponytail: só consulta os conjuntos quando a campanha rodou no WhatsApp
+    ? await pegar<Parameters<typeof extraWhatsapp>[1][number]>(token, `${act}/insights`, { level: "adset", ...plat }) : [];
+  const doPeriodo = await pegar<Parameters<typeof mapearPeriodo>[0][number]>(token, `${act}/insights`, {
+    level: "campaign", time_range: tr, fields: "campaign_id,campaign_name,reach,frequency,impressions,results" });
+  nomesUnicos(campanhas, campPlat, conjPlat, doPeriodo);
+  return mapearPeriodo(doPeriodo, extraWhatsapp(campPlat, conjPlat));
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json(405, { ok: false, erro: "use POST" });
   if (!(await acessoLiberado(req))) return json(401, { ok: false, erro: "acesso negado" });
   const corpo = await req.json().catch(() => ({}));
   const acao = corpo?.acao;
-  if (acao !== "validar" && acao !== "sincronizar") return json(400, { ok: false, erro: "acao: validar ou sincronizar" });
+  if (acao !== "validar" && acao !== "sincronizar" && acao !== "conferir") return json(400, { ok: false, erro: "acao: validar, sincronizar ou conferir" });
 
   let q = sb.from("relatorios_meta_bms").select("bm,secret").eq("ativa", true);
   if (typeof corpo.bm === "string") q = q.eq("bm", corpo.bm);
@@ -72,6 +95,37 @@ Deno.serve(async (req) => {
           contas.map((c) => ({ plataforma: "meta", conta_id: c.account_id, conta_nome: c.name, grupo: bm })),
           { onConflict: "plataforma,conta_id" }); // não toca cliente_id nem ativa
         resultado.push({ bm, ok: !error, erro: error?.message, contas: contas.map((c) => ({ conta_id: c.account_id, nome: c.name, status: c.account_status, moeda: c.currency })) });
+      } else if (acao === "conferir") {
+        // Só leitura: totais por campanha de cada período, para o script de conferência comparar com a soma do banco. Não grava nada.
+        const periodos = (Array.isArray(corpo.periodos) ? corpo.periodos : []).slice(0, 4)
+          .filter((p: unknown) => Array.isArray(p) && /^\d{4}-\d{2}-\d{2}$/.test(p[0]) && /^\d{4}-\d{2}-\d{2}$/.test(p[1]) && p[0] <= p[1]) as [string, string][];
+        if (!periodos.length) throw new ErroMeta("periodos: [[ini,fim],..] (até 4)");
+        let qc = sb.from("relatorios_contas").select("id,conta_id,conta_nome").eq("plataforma", "meta").eq("grupo", bm).eq("ativa", true).not("cliente_id", "is", null);
+        if (typeof corpo.conta === "string") qc = qc.eq("conta_id", corpo.conta);
+        const { data: contas, error } = await qc;
+        if (error) throw new ErroMeta(error.message);
+        for (const c of contas ?? []) {
+          try {
+            const act = `act_${c.conta_id}`;
+            const campanhas = await comHomonimasConhecidas(sb, c.id, await pegar<Campanha>(token, `${act}/campaigns`, { fields: "id,name,effective_status,daily_budget,lifetime_budget" }));
+            const porPeriodo: Record<string, Record<string, Record<string, number>>> = {};
+            const indicadores: Record<string, string> = {};
+            for (const [ini, fim] of periodos) {
+              const insights = await pegar<InsightDia>(token, `${act}/insights`, {
+                level: "campaign", time_range: JSON.stringify({ since: ini, until: fim }),
+                fields: "campaign_id,campaign_name,spend,impressions,clicks,inline_link_clicks,instagram_profile_visits,instagram_profile_follow,reach,frequency,results,actions,action_values" });
+              const homonimas = nomesUnicos(campanhas, insights);
+              const camps = campanhas.map((x) => homonimas.has(x.name) && x.id ? { ...x, name: comId(x.name, x.id) } : x);
+              if (typeof corpo.bruto === "string") (indicadores as Record<string, unknown>)[`bruto ${ini}`] = insights.filter((r) => r.campaign_name.includes(corpo.bruto)).map((r) => ({ n: r.campaign_name, results: r.results, actions: r.actions?.filter((a) => /lead|messag|conversation|click|engage/.test(a.action_type)) })); // diagnóstico: linha crua da Meta
+              const out: Record<string, Record<string, number>> = {};
+              for (const r of insights) { const ind = r.results?.find((x) => x?.indicator)?.indicator; if (ind) indicadores[r.campaign_name] = ind; }
+              for (const l of mapearInsights(insights, camps)) out[l.campanha] = l.m;
+              for (const l of await alcanceDoPeriodo(token, act, ini, fim, campanhas)) out[l.campanha] = { ...(out[l.campanha] ?? {}), ...l.m };
+              porPeriodo[`${ini}|${fim}`] = out;
+            }
+            resultado.push({ bm, conta: c.conta_nome, conta_id: c.conta_id, ok: true, periodos: porPeriodo, indicadores });
+          } catch (e) { resultado.push({ bm, conta: c.conta_nome, conta_id: c.conta_id, ok: false, erro: (e as Error).message }); }
+        }
       } else {
         const iso = /^\d{4}-\d{2}-\d{2}$/;
         const periodos: [string, string][] = (Array.isArray(corpo.periodos) ? corpo.periodos : []).slice(0, 4)
@@ -83,18 +137,21 @@ Deno.serve(async (req) => {
           const d = new Date(`${corpo.desde}T12:00:00Z`), a = new Date(`${corpo.ate}T12:00:00Z`);
           if (d <= a && a.getTime() - d.getTime() < 62 * 86400000 && dia(a) <= dia(new Date(Date.now() - 3 * 3600000))) { desde = d; ate = a; }
         }
-        const { data: contas, error } = await sb.from("relatorios_contas").select("id,conta_id,conta_nome")
+        let qs = sb.from("relatorios_contas").select("id,conta_id,conta_nome")
           .eq("plataforma", "meta").eq("grupo", bm).eq("ativa", true).not("cliente_id", "is", null);
+        if (typeof corpo.conta === "string") qs = qs.eq("conta_id", corpo.conta); // uma conta por chamada: BM grande estoura os 150 s
+        const { data: contas, error } = await qs;
         if (error) throw new ErroMeta(error.message);
         for (const c of contas ?? []) {
           try {
             const act = `act_${c.conta_id}`;
-            const [insights, campanhas] = await Promise.all([
+            const [insights, campanhasAPI] = await Promise.all([
               pegar<InsightDia>(token, `${act}/insights`, {
                 level: "campaign", time_increment: "1", time_range: JSON.stringify({ since: dia(desde), until: dia(ate) }),
                 fields: "campaign_id,campaign_name,spend,impressions,clicks,inline_link_clicks,instagram_profile_visits,instagram_profile_follow,reach,frequency,results,actions,action_values" }),
               pegar<Campanha>(token, `${act}/campaigns`, { fields: "id,name,effective_status,daily_budget,lifetime_budget" }),
             ]);
+            const campanhas = await comHomonimasConhecidas(sb, c.id, campanhasAPI);
             const agora = new Date().toISOString();
             const homonimas = nomesUnicos(campanhas, insights);
             const camps = campanhas.map((x) => homonimas.has(x.name) && x.id ? { ...x, name: comId(x.name, x.id) } : x);
@@ -110,15 +167,7 @@ Deno.serve(async (req) => {
             // Alcance e frequência de cada período pedido (linha fechada data..data_fim; dia único já vem na linha do dia).
             let periodosGravados = 0;
             for (const [ini, fim] of periodos) {
-              const tr = JSON.stringify({ since: ini, until: fim });
-              const plat = { time_range: tr, fields: "campaign_id,campaign_name,reach", breakdowns: "publisher_platform" };
-              const campPlat = await pegar<Parameters<typeof extraWhatsapp>[0][number]>(token, `${act}/insights`, { level: "campaign", ...plat });
-              const conjPlat = campPlat.some((r) => r.publisher_platform === "whatsapp") // ponytail: só consulta os conjuntos quando a campanha rodou no WhatsApp
-                ? await pegar<Parameters<typeof extraWhatsapp>[1][number]>(token, `${act}/insights`, { level: "adset", ...plat }) : [];
-              const doPeriodo = await pegar<Parameters<typeof mapearPeriodo>[0][number]>(token, `${act}/insights`, {
-                level: "campaign", time_range: tr, fields: "campaign_id,campaign_name,reach,frequency,impressions,results" });
-              nomesUnicos(campanhas, campPlat, conjPlat, doPeriodo);
-              const lin = mapearPeriodo(doPeriodo, extraWhatsapp(campPlat, conjPlat));
+              const lin = await alcanceDoPeriodo(token, act, ini, fim, campanhas);
               if (!lin.length) continue;
               const { error: e } = await sb.from("relatorios_metricas_dia").upsert(
                 lin.map((l) => ({ conta: c.id, campanha: l.campanha, data: ini, data_fim: fim, m: l.m, atualizado_em: agora })), { onConflict: "conta,campanha,data,data_fim" });
