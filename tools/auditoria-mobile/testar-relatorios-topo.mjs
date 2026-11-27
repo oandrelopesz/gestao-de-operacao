@@ -15,7 +15,7 @@ let falhou = false;
 const ok = (c, m) => { console.log(c ? "ok   " : "FALHA", m); if (!c) falhou = true; };
 const print = (n) => p.screenshot({ path: `prints/rel-topo-${MOBILE ? "cel" : "desk"}-${n}.png` });
 const periodo = () => p.getByRole("button", { name: "Período do relatório" }).innerText();
-const comparando = () => p.locator("[data-pagina] p", { hasText: "Comparando com" }).innerText().catch(() => "");
+const comparando = () => p.locator("[data-pagina] p", { hasText: "comparando com" }).innerText().catch(() => "");
 // O painel do cliente também tem um "Configurações" (do cliente); o do topo é o que abre menu.
 const config = () => p.locator("[data-pagina] button[aria-haspopup=menu]", { hasText: "Configurações" });
 const travado = () => p.evaluate(() => getComputedStyle(document.body).pointerEvents === "none");
@@ -32,6 +32,17 @@ for (const n of ["Nova conta", "Conectar conta", "Métricas", "Ocultar"]) {
 ok(await p.getByRole("button", { name: /Sincronizar/ }).isVisible(), "Sincronizar visível");
 ok(await config().isVisible(), "Configurações visível");
 ok((await p.locator("[data-pagina] [role=switch]").count()) === 0, "sem interruptores na lista");
+
+// Faixa do período: acima da grade, fina, com o período e o "Compara com" no canto direito (desktop)
+const faixa = await p.evaluate(() => {
+  const b = document.querySelector('[aria-label="Período do relatório"]');
+  const f = b?.closest(".rounded-lg");
+  if (!b || !f) return null;
+  const rf = f.getBoundingClientRect(), rb = b.getBoundingClientRect(), rs = document.querySelector('[aria-label="Compara com"]').getBoundingClientRect();
+  return { h: Math.round(rf.height), dir: Math.round(rf.right - rs.right), esq: Math.round(rb.left - rf.left), larg: Math.round(rf.width), tela: innerWidth };
+});
+ok(faixa && faixa.larg <= faixa.tela, `faixa cabe na tela: ${JSON.stringify(faixa)}`);
+if (!MOBILE) ok(faixa && faixa.h <= 60 && faixa.dir <= 16, `faixa fina (${faixa?.h}px) e controles à direita`);
 
 // Menu Configurações: 4 itens, e cada diálogo abre e fecha sem travar a página
 for (const item of ["Métricas", "Ocultar", "Conectar conta", "Nova conta"]) {

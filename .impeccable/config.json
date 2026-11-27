@@ -20,6 +20,24 @@
         ],
         "createdAt": "2026-11-19T13:00:03.602Z",
         "reason": "Andre pediu manter o visual original como aparencia Classica (19/11); text-brand e da Classica e vira cor solida em Painel/Editorial"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "src/components/relatorios/ConectarContasDialog.tsx"
+        ],
+        "createdAt": "2026-11-25T16:24:41.919Z",
+        "reason": "borda esquerda na cor da agência, mesmo padrão da lista de clientes de relatorios.tsx (cores por agência pedidas no commit 9919f04)"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "src/routes/_authenticated/relatorios.tsx"
+        ],
+        "createdAt": "2026-11-27T18:55:29.972Z",
+        "reason": "borda esquerda na cor da agência na lista de clientes, pedida pelo André no commit 9919f04 (anterior a esta sessão); mesmo padrão já liberado no ConectarContasDialog.tsx"
       }
     ]
   }

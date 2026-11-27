@@ -56,54 +56,58 @@ export function PeriodoBarra({ valor, onChange, compIni, compFim }: { valor: Per
   const [aberto, setAberto] = useState(false);
   const [personalizar, setPersonalizar] = useState(false);
   const [abertoComp, setAbertoComp] = useState(false);
+  // Faixa de uma linha (como no Meta e no Google Ads): resumo à esquerda, período e comparação à direita.
   return (
-    <div className="space-y-2">
-      <Popover open={aberto} onOpenChange={(o) => { setAberto(o); if (!o) setPersonalizar(false); }}>
-        <PopoverTrigger asChild>
-          <button type="button" className={campo} aria-label="Período do relatório">
-            <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />
-            <span className="truncate font-medium">{atalho ?? "Personalizado"}</span>
-            <span className="shrink-0 text-muted-foreground">{dd(ini)} a {dd(fim)}</span>
-            <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" />
-          </button>
-        </PopoverTrigger>
-        <PopoverContent align="start" className={cn("p-1", personalizar ? "w-auto" : "w-56")}>
-          {personalizar ? (
-            <Intervalo valor={[ini, fim]} onVoltar={() => setPersonalizar(false)} onAplicar={([i, f]) => { onChange({ ...valor, ini: i, fim: f, atalho: null }); setAberto(false); setPersonalizar(false); }} />
-          ) : (
-            <div>
-              {ATALHOS.map((a) => (
-                <button key={a} type="button" className={item} onClick={() => { const [i, f] = intervaloAtalho(a, hojeSP()); onChange({ ...valor, ini: i, fim: f, atalho: a }); setAberto(false); }}>
-                  <Check className={cn("h-4 w-4", atalho !== a && "invisible")} />{a}
-                </button>
-              ))}
-              <div className="my-1 border-t" />
-              <button type="button" className={item} onClick={() => setPersonalizar(true)}>
-                <Check className={cn("h-4 w-4", atalho !== null && "invisible")} />Personalizado
-              </button>
-            </div>
-          )}
-        </PopoverContent>
-      </Popover>
-      <select className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm" aria-label="Compara com" value={modo} onChange={(e) => onChange({ ...valor, modo: e.target.value as Modo })}>
-        {MODOS.map((m) => <option key={m} value={m}>Compara com: {m}</option>)}
-      </select>
-      {modo === "Escolher datas" ? (
-        <Popover open={abertoComp} onOpenChange={setAbertoComp}>
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border bg-card/40 px-3 py-2">
+      <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm">
+        <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />
+        <span className="whitespace-nowrap font-medium">Período do relatório</span>
+        {modo !== "Escolher datas" && <span className="whitespace-nowrap text-muted-foreground">· comparando com {dd(compIni)} a {dd(compFim)}</span>}
+      </p>
+      <div className="flex w-full flex-col gap-2 sm:ml-auto sm:w-auto sm:flex-row sm:items-center">
+        <Popover open={aberto} onOpenChange={(o) => { setAberto(o); if (!o) setPersonalizar(false); }}>
           <PopoverTrigger asChild>
-            <button type="button" className={campo} aria-label="Datas da comparação">
-              <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />
-              <span>{dd(custom[0])} a {dd(custom[1])}</span>
+            <button type="button" className={cn(campo, "sm:w-auto")} aria-label="Período do relatório">
+              <span className="truncate font-medium">{atalho ?? "Personalizado"}</span>
+              <span className="shrink-0 text-muted-foreground">{dd(ini)} a {dd(fim)}</span>
               <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" />
             </button>
           </PopoverTrigger>
-          <PopoverContent align="start" className="w-auto p-1">
-            <Intervalo valor={custom} onAplicar={(c) => { onChange({ ...valor, custom: c }); setAbertoComp(false); }} />
+          <PopoverContent align="end" className={cn("p-1", personalizar ? "w-auto" : "w-56")}>
+            {personalizar ? (
+              <Intervalo valor={[ini, fim]} onVoltar={() => setPersonalizar(false)} onAplicar={([i, f]) => { onChange({ ...valor, ini: i, fim: f, atalho: null }); setAberto(false); setPersonalizar(false); }} />
+            ) : (
+              <div>
+                {ATALHOS.map((a) => (
+                  <button key={a} type="button" className={item} onClick={() => { const [i, f] = intervaloAtalho(a, hojeSP()); onChange({ ...valor, ini: i, fim: f, atalho: a }); setAberto(false); }}>
+                    <Check className={cn("h-4 w-4", atalho !== a && "invisible")} />{a}
+                  </button>
+                ))}
+                <div className="my-1 border-t" />
+                <button type="button" className={item} onClick={() => setPersonalizar(true)}>
+                  <Check className={cn("h-4 w-4", atalho !== null && "invisible")} />Personalizado
+                </button>
+              </div>
+            )}
           </PopoverContent>
         </Popover>
-      ) : (
-        <p className="px-0.5 text-xs text-muted-foreground">Comparando com {dd(compIni)} a {dd(compFim)}</p>
-      )}
+        <select className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm sm:w-auto" aria-label="Compara com" value={modo} onChange={(e) => onChange({ ...valor, modo: e.target.value as Modo })}>
+          {MODOS.map((m) => <option key={m} value={m}>Compara com: {m}</option>)}
+        </select>
+        {modo === "Escolher datas" && (
+          <Popover open={abertoComp} onOpenChange={setAbertoComp}>
+            <PopoverTrigger asChild>
+              <button type="button" className={cn(campo, "sm:w-auto")} aria-label="Datas da comparação">
+                <span>{dd(custom[0])} a {dd(custom[1])}</span>
+                <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-muted-foreground" />
+              </button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-auto p-1">
+              <Intervalo valor={custom} onAplicar={(c) => { onChange({ ...valor, custom: c }); setAbertoComp(false); }} />
+            </PopoverContent>
+          </Popover>
+        )}
+      </div>
     </div>
   );
 }

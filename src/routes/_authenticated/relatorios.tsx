@@ -245,9 +245,10 @@ function RelatoriosPage() {
         </div>
       </div>
 
+      <PeriodoBarra valor={periodo} onChange={setPeriodo} compIni={compIni} compFim={compFim} />
+
       <div ref={grade} className="grid grid-cols-1 gap-4 lg:grid-cols-[360px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
         <div className="flex min-h-0 flex-col gap-3">
-          <div className="shrink-0"><PeriodoBarra valor={periodo} onChange={setPeriodo} compIni={compIni} compFim={compFim} /></div>
           <div className="shrink-0 space-y-2 rounded-lg border bg-card/40 p-2.5">
             <Button variant="outline" className="w-full px-2" disabled={alvo.length === 0} onClick={() => setDlgSemana(true)}>
               <ListChecks className="mr-1.5 h-4 w-4 shrink-0" /><span className="truncate">Preencher semana</span>
