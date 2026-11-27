@@ -19,18 +19,19 @@ export function lerVault() {
 
 const campo = (txt, k) => (txt.match(new RegExp(`^${k}:[ \\t]*(.*)$`, "m")) ?? [])[1]?.trim().replace(/^"|"$/g, "") ?? "";
 
-/** Pasta do cliente: nome exato ou alias da nota central. */
+/** Pasta do cliente: nome exato ou alias da nota central. "CIOP (Yule Caminha)" também tenta "CIOP". */
 export function acharPasta(vault, nome) {
   const base = join(vault, "01 Clientes");
   const dirs = readdirSync(base, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
-  const alvo = nfc(nome);
-  const exata = dirs.find((d) => nfc(d) === alvo);
+  const alvos = [...new Set([nfc(nome), nfc(String(nome).replace(/\s*\([^)]*\)\s*$/, ""))])];
+  const exata = dirs.find((d) => alvos.includes(nfc(d)));
   if (exata) return exata;
   for (const d of dirs) {
     const central = join(base, d, `${d}.md`);
     if (!existsSync(central)) continue;
-    const al = campo(readFileSync(central, "utf8"), "aliases").replace(/^\[|\]$/g, "").split(",").map(nfc);
-    if (al.includes(alvo)) return d;
+    // aliases vem com ou sem aspas: [CIOP, Yule] ou ["Idelson", "Dr Gadioli"]
+    const al = campo(readFileSync(central, "utf8"), "aliases").replace(/^\[|\]$/g, "").split(",").map((s) => nfc(s.trim().replace(/^["']|["']$/g, "")));
+    if (alvos.some((a) => al.includes(a))) return d;
   }
   return null;
 }

@@ -138,7 +138,9 @@ function RelatoriosPage() {
   const temConta = (id: string) => contas.some((c) => c.cliente_id === id);
   const alvo = doFiltro.filter((c) => temConta(c.id));
   const faltam = alvo.filter((c) => !descricaoValida(semanas[c.id], semanaRef));
-  const podeGerar = alvo.length > 0 && faltam.length === 0 && !gerando;
+  // Gera só quem tem a descrição da semana; os que faltam (ex.: sem campanha no período) não travam os outros.
+  const prontos = alvo.filter((c) => descricaoValida(semanas[c.id], semanaRef));
+  const podeGerar = prontos.length > 0 && !gerando;
   const cli = visiveis.find((c) => c.id === sel) ?? lista[0] ?? visiveis[0];
   const nOcultos = ocultos.clientes.size + ocultos.agencias.size;
 
@@ -157,7 +159,7 @@ function RelatoriosPage() {
     setGerando(true);
     const erros: string[] = [];
     let feitos = 0;
-    for (const c of alvo) {
+    for (const c of prontos) {
       try {
         const minhas = REDES.flatMap((r) => contas.filter((x) => x.cliente_id === c.id && x.plataforma === r));
         const linhas = await buscarLinhas(minhas, per);
@@ -182,7 +184,7 @@ function RelatoriosPage() {
       const notas: Parameters<typeof enfileirarGravacoes>[0] = [];
       for (const c of alvo) {
         const g = gerados[c.id];
-        if (!g) continue;
+        if (!g || g.ini !== per.ini || g.fim !== per.fim) continue; // texto de outro período não vai com as datas deste
         const minhas = REDES.flatMap((r) => contas.filter((x) => x.cliente_id === c.id && x.plataforma === r));
         const entrada = montarEntrada(argsDoCliente({ cliente: c, contas, templates, uso, linhas: await buscarLinhas(minhas, per), periodo: per, semana: semanas[c.id], semanaRef }));
         if ("erro" in entrada) continue;
@@ -258,9 +260,9 @@ function RelatoriosPage() {
               {alvo.length === 0 ? "Nenhum cliente com conta ligada" : faltam.length ? `Faltam ${faltam.length} de ${alvo.length} descrições da semana` : `${alvo.length} de ${alvo.length} descrições preenchidas`}
             </p>
             <Button className="w-full" disabled={!podeGerar} onClick={gerar}>
-              <Sparkles className="mr-1.5 h-4 w-4" />{gerando ? "Gerando..." : "Gerar relatórios"}{alvo.length > 0 && <span className="ml-1.5 rounded bg-primary-foreground/20 px-1.5 text-xs">{alvo.length}</span>}
+              <Sparkles className="mr-1.5 h-4 w-4" />{gerando ? "Gerando..." : "Gerar relatórios"}{prontos.length > 0 && <span className="ml-1.5 rounded bg-primary-foreground/20 px-1.5 text-xs">{prontos.length}</span>}
             </Button>
-            <Button variant="outline" className="w-full px-2" disabled={gravando || !alvo.some((c) => gerados[c.id])} onClick={() => void gravarObsidian()}>
+            <Button variant="outline" className="w-full px-2" disabled={gravando || !alvo.some((c) => gerados[c.id]?.ini === per.ini && gerados[c.id]?.fim === per.fim)} onClick={() => void gravarObsidian()}>
               <BookOpen className="mr-1.5 h-4 w-4 shrink-0" /><span className="truncate">{gravando ? "Enviando..." : "Gravar no Obsidian"}</span>
             </Button>
             {gravacoes.some((x) => Date.now() - new Date(x.criado_em).getTime() < 24 * 3600 * 1000 || x.status === "erro") && (

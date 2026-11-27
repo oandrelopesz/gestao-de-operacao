@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { gravar } from "./vault-agent.mjs";
+import { acharPasta, gravar } from "./vault-agent.mjs";
 
 const montar = () => {
   const v = mkdtempSync(join(tmpdir(), "vault-"));
@@ -29,6 +29,17 @@ test("grava por alias, liga o anterior, atualiza a central e não sobrescreve", 
   assert.match(central, /### Relatórios\n- \[\[2026-11-17 Relatório Meta Ads \(Cli\)\]\]\n/);
   assert.ok(!central.includes("Nenhum relatório") && !central.includes("2020-01-01"));
   assert.equal(gravar(v, g()), "ja_existia");
+});
+
+test("acha a pasta por alias entre aspas e sem o (responsável) do nome", () => {
+  const v = montar();
+  const c = join(v, "01 Clientes", "Dra Ana");
+  mkdirSync(c, { recursive: true });
+  writeFileSync(join(c, "Dra Ana.md"), '---\naliases: ["Ana Souza", "Dra. Ana"]\n---\n');
+  assert.equal(acharPasta(v, "Ana Souza"), "Dra Ana");
+  assert.equal(acharPasta(v, "Cli (Fulano)"), "Cli");
+  assert.equal(acharPasta(v, "Ana Souza (Fulano)"), "Dra Ana");
+  assert.equal(acharPasta(v, "Ana"), null);
 });
 
 test("cliente inexistente dá erro claro", () => {
