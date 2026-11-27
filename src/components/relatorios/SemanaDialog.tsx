@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { NOME_REDE, REDES, type Rede } from "@/lib/relatoriosCalculo";
-import { gerarSemanaIA, melhorarTexto, type ClienteRel, type ContaRel, type SemanaRel, type SugestaoSemana } from "@/lib/relatoriosApi";
+import { gerarSemanaIA, iaDaSemana, type ClienteRel, type ContaRel, type SemanaRel, type SugestaoSemana } from "@/lib/relatoriosApi";
 import { agenciaBadgeStyle, useAgencias } from "@/lib/agencias";
 import { cn } from "@/lib/utils";
 import { Logo } from "./Logo";
@@ -22,12 +22,17 @@ const numeroDe = (s: string) => Number(s.trim().replace(",", "."));
 /** Descrição da semana vale só se foi escrita para a semana do relatório atual. */
 export const descricaoValida = (s: SemanaRel | undefined, semanaRef: string) => !!s && s.semana === semanaRef && s.descricao.trim() !== "";
 
+/** Pede à IA (iaDaSemana) e devolve a sugestão com a marca dos números usados. */
+export type MelhorarSemana = (descricao: string, acoes: string[], soRec: boolean) => Promise<SugestaoSemana>;
+
 /**
  * Campos da semana de UM cliente (texto, ações urgentes, ajuste de números). Salva ao sair do campo.
+ * Botão único de IA: "Melhorar com IA" sugere texto, recomendações e frase final; com recomendação salva ou sugestão
+ * na tela vira "Refazer recomendações com IA" (só as recomendações). A sugestão sempre passa pelo "Aprovar".
  * Estado local começa do que está salvo; para recarregar de fora, remonte o componente (`key`).
  */
-export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, mostrarAjustes = true, sugestaoExterna, onLimparExterna, onMudarExterna }: {
-  id: string; semana: SemanaRel | undefined; semanaRef: string; ligadas: Rede[]; onSalvar: (s: SemanaRel) => Promise<void>; mostrarAjustes?: boolean;
+export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, melhorar, mostrarAjustes = true, sugestaoExterna, onLimparExterna, onMudarExterna }: {
+  id: string; semana: SemanaRel | undefined; semanaRef: string; ligadas: Rede[]; onSalvar: (s: SemanaRel) => Promise<void>; melhorar: MelhorarSemana; mostrarAjustes?: boolean;
   /** Sugestão gerada pelo "Melhorar tudo com IA"; aprovar/manter chama onLimparExterna. */
   sugestaoExterna?: SugestaoSemana; onLimparExterna?: () => void; onMudarExterna?: (s: SugestaoSemana) => void;
 }) {
@@ -49,10 +54,15 @@ export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, mostrar
   const mudarSugestao = (s: SugestaoSemana) => (sugestaoLocal ? setSugestao(s) : onMudarExterna?.(s));
   const fecharSugestao = () => { setSugestao(null); onLimparExterna?.(); };
   const [melhorando, setMelhorando] = useState(false);
-  const melhorar = async () => {
+  const refazer = !!atual?.recomendacoes?.length || sugestao !== null;
+  const usarIA = async () => {
     setMelhorando(true);
-    try { setSugestao({ texto: await melhorarTexto(descricao) }); }
-    catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível melhorar o texto."); }
+    try {
+      // Refazer: o texto (salvo ou o sugerido) fica, só as recomendações e a frase final mudam.
+      const texto = sugestao?.texto ?? descricao;
+      const r = await melhorar(texto, acoes.map((x) => x.trim()).filter(Boolean), refazer);
+      setSugestao(refazer && sugestao?.texto !== undefined ? { ...r, texto: sugestao.texto } : r);
+    } catch (e) { toast.error(e instanceof Error ? e.message : "A IA não conseguiu agora. Tente de novo."); }
     finally { setMelhorando(false); }
   };
 
@@ -73,8 +83,8 @@ export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, mostrar
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <Label htmlFor={`sem-${id}`}>O que aconteceu na semana</Label>
-          <Button type="button" size="sm" variant="outline" disabled={!descricao.trim() || melhorando} onClick={melhorar}>
-            <Wand2 className="mr-1.5 h-4 w-4" />{melhorando ? "Melhorando..." : "Melhorar com IA"}
+          <Button type="button" size="sm" variant="outline" disabled={melhorando} onClick={usarIA}>
+            <Wand2 className="mr-1.5 h-4 w-4" />{melhorando ? "Pensando..." : refazer ? "Refazer recomendações com IA" : "Melhorar com IA"}
           </Button>
         </div>
         <div className="relative">
@@ -166,6 +176,10 @@ export function SemanaDialog({ aberto, onFechar, alvo, contas, semanas, semanaRe
   const preenchidos = lista.filter((c) => descricaoValida(semanas[c.id], semanaRef));
   const nSugs = lista.filter((c) => sugs[c.id] !== undefined).length;
   const limpar = (id: string) => setSugs((m) => { const n = { ...m }; delete n[id]; return n; });
+  const melhorarDe = (c: ClienteRel): MelhorarSemana => async (d, a, soRec) => {
+    const ctx = await contextoDe(c);
+    return { ...(await iaDaSemana(d, ctx.texto, a, soRec)), marca: ctx.marca };
+  };
 
   // Só os clientes do filtro que já têm "o que aconteceu". Três pedidos por vez.
   const melhorarTudo = async () => {
@@ -225,7 +239,7 @@ export function SemanaDialog({ aberto, onFechar, alvo, contas, semanas, semanaRe
                   <Badge variant="outline" style={agenciaBadgeStyle(meta(c.agencia)?.hex)}>{agLabel(c)}</Badge>
                   <span className="ml-auto flex items-center gap-2">{ligadas.map((r) => <Logo key={r} rede={r} size={18} />)}</span>
                 </div>
-                <CamposSemana id={c.id} semana={semanas[c.id]} semanaRef={semanaRef} ligadas={ligadas} onSalvar={(s) => onSalvar(c.id, s)} sugestaoExterna={sugs[c.id]} onLimparExterna={() => limpar(c.id)} onMudarExterna={(v) => setSugs((m) => ({ ...m, [c.id]: v }))} />
+                <CamposSemana id={c.id} semana={semanas[c.id]} semanaRef={semanaRef} ligadas={ligadas} onSalvar={(s) => onSalvar(c.id, s)} melhorar={melhorarDe(c)} sugestaoExterna={sugs[c.id]} onLimparExterna={() => limpar(c.id)} onMudarExterna={(v) => setSugs((m) => ({ ...m, [c.id]: v }))} />
               </li>
             );
           })}

@@ -134,19 +134,6 @@ export async function listarGerados(): Promise<Record<string, GeradoRel>> {
   return Object.fromEntries((data ?? []).map((r: GeradoRel) => [r.cliente_id, r]));
 }
 
-/** "Melhorar com IA": reescreve só o texto da semana de um cliente. A função recusa se a IA inventar número. */
-export async function melhorarTexto(texto: string, contexto?: string): Promise<string> {
-  const { data } = await supabase.auth.getSession();
-  if (!data.session) throw new Error("Sessão expirada. Entre de novo.");
-  const r = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/relatorios-ia`, {
-    method: "POST", headers: { Authorization: `Bearer ${data.session.access_token}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ texto, contexto }),
-  });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || !j.ok) throw new Error(j.erro ?? "Não foi possível melhorar o texto.");
-  return j.texto as string;
-}
-
 async function chamarFuncao(nome: string, corpo: BodyInit, tipo: string, falha: string): Promise<any> {
   const { data } = await supabase.auth.getSession();
   if (!data.session) throw new Error("Sessão expirada. Entre de novo.");
@@ -176,6 +163,16 @@ export interface SugestaoSemana { texto?: string; proximos?: string[]; fechament
 export async function gerarSemanaIA(texto: string, relatorio: string, pedidos: string[]): Promise<Required<Omit<SugestaoSemana, "marca">>> {
   const j = await chamarFuncao("relatorios-ia", JSON.stringify({ modo: "semana", texto, relatorio, pedidos }), "application/json", "Não foi possível melhorar a semana.");
   return { texto: j.texto, proximos: j.proximos, fechamento: j.fechamento };
+}
+
+/**
+ * Botão único do campo da semana. "Melhorar com IA" (soRec false): texto, recomendações e frase final numa geração só;
+ * sem texto da semana, só as recomendações. "Refazer recomendações com IA" (soRec true): o texto fica, refaz o resto.
+ * `relatorio`: relatório do cliente sem ações nem recomendações (o que a IA pode citar).
+ */
+export async function iaDaSemana(descricao: string, relatorio: string, acoes: string[], soRec: boolean): Promise<Omit<SugestaoSemana, "marca">> {
+  if (!relatorio.trim()) throw new Error("Sem números no período para a IA usar.");
+  return descricao.trim() && !soRec ? gerarSemanaIA(descricao, relatorio, acoes) : recomendarProximos(relatorio, descricao, acoes);
 }
 
 /** Botão "Sincronizar": relê as contas da Meta e grava dia a dia o que a tela mostra (período e comparação) de cada conta ligada a cliente, mais o alcance dos `periodos` (alcance não se soma dia a dia). Uma chamada por BM e janela, para não estourar o tempo da função. */

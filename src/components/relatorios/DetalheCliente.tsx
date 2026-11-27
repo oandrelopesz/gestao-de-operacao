@@ -1,18 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Check, Copy, Wand2 } from "lucide-react";
+import { AlertTriangle, Check, Copy } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { METRICAS, NOME_REDE, REDES, calcular, formatar, textoVariacao, variacao, type Linha, type Rede } from "@/lib/relatoriosCalculo";
 import { SugestaoIA } from "./SugestaoIA";
-import { linhasDaConta, recomendarProximos, type ClienteRel, type ContaRel, type GeradoRel, type SemanaRel, type TemplateRel, type UsoRel } from "@/lib/relatoriosApi";
+import { iaDaSemana, linhasDaConta, type ClienteRel, type ContaRel, type GeradoRel, type SemanaRel, type TemplateRel, type UsoRel } from "@/lib/relatoriosApi";
 import { gerarRelatorio, marcaNumeros } from "@/lib/relatoriosFormato";
 import { montarEntrada, type ArgsMontar } from "@/lib/relatoriosMontar";
 import { dd } from "@/lib/relatoriosPeriodo";
 import { cn } from "@/lib/utils";
 import { Logo } from "./Logo";
-import { CamposSemana } from "./SemanaDialog";
+import { CamposSemana, type MelhorarSemana } from "./SemanaDialog";
 import { useEstadoF5 } from "@/lib/estadoF5";
 
 export type LinhasPorConta = Record<string, (Linha & { campanha: string })[]>;
@@ -97,21 +97,17 @@ export function DetalheCliente({ cliente, agencia, contas, templates, uso, seman
   // Recomendações e frase final por IA: cruzam o relatório (sem o fecho), o texto da semana e as ações pedidas.
   // `marca`: números em que a IA se baseou (marcaNumeros na hora da geração); editar a sugestão não troca a marca.
   const [sugRec, setSugRec] = useState<{ proximos: string[]; fechamento: string; marca?: string | null } | null>(null);
-  const [pensando, setPensando] = useState(false);
   useEffect(() => { setSugRec(null); }, [cliente.id, ini, fim]);
   const semanaAtual: SemanaRel = semana && semana.semana === semanaRef ? semana : { semana: semanaRef, descricao: "", acoes: [], ajustes: [] };
   const temRec = !!semanaAtual.recomendacoes?.length;
   // Recomendações feitas com outros números (sync depois, ajuste, template ou período): não deixam copiar.
   const recVelha = temRec && !carregando && !("erro" in entrada) && semanaAtual.marca !== marcaNumeros(entrada);
-  const gerarRec = async () => {
-    if ("erro" in entrada) return;
-    setPensando(true);
-    try {
-      const base = gerarRelatorio({ ...entrada, acoes: [], recomendacoes: undefined, fechamento: undefined });
-      const marca = marcaNumeros(entrada);
-      setSugRec({ ...(await recomendarProximos(base, semanaAtual.descricao, semanaAtual.acoes)), marca });
-    } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível gerar as recomendações."); }
-    finally { setPensando(false); }
+  // Botão único do campo da semana ("Melhorar com IA", depois "Refazer recomendações com IA"). A marca guarda os números usados.
+  const melhorar: MelhorarSemana = async (descricao, acoes, soRec) => {
+    if (carregando) throw new Error("Espere os números carregarem.");
+    if ("erro" in entrada) throw new Error(entrada.erro);
+    const base = gerarRelatorio({ ...entrada, acoes: [], recomendacoes: undefined, fechamento: undefined });
+    return { ...(await iaDaSemana(descricao, base, acoes, soRec)), marca: marcaNumeros(entrada) };
   };
   const guardarRec = async (r: { proximos: string[]; fechamento: string; marca?: string | null } | null) => {
     try {
@@ -156,7 +152,7 @@ export function DetalheCliente({ cliente, agencia, contas, templates, uso, seman
 
       {minhas.length > 0 && (
         <div className="rounded-lg border p-3">
-          <CamposSemana key={`${cliente.id}|${semanaRef}|${versaoSemana}`} id={`det-${cliente.id}`} semana={semana} semanaRef={semanaRef} ligadas={ligadas as Rede[]} onSalvar={onSalvarSemana} />
+          <CamposSemana key={`${cliente.id}|${semanaRef}|${versaoSemana}`} id={`det-${cliente.id}`} semana={semana} semanaRef={semanaRef} ligadas={ligadas as Rede[]} onSalvar={onSalvarSemana} melhorar={melhorar} />
         </div>
       )}
 
@@ -166,26 +162,20 @@ export function DetalheCliente({ cliente, agencia, contas, templates, uso, seman
             <button key={a} type="button" onClick={() => setAba(a)} className={cn("rounded-md px-3 py-1 text-sm", aba === a ? "bg-primary/10 font-medium" : "text-muted-foreground hover:bg-muted")}>{a === "previa" ? "Prévia do relatório" : "Métricas do período"}</button>
           ))}
           {doGerado && <span className="text-xs text-muted-foreground">Mostrando o relatório gerado</span>}
-          {minhas.length > 0 && !carregando && !("erro" in entrada) && (
-            <Button size="sm" variant="outline" className="ml-auto" disabled={pensando} onClick={gerarRec}>
-              <Wand2 className="mr-1.5 h-4 w-4" />{pensando ? "Pensando..." : temRec ? "Refazer recomendações com IA" : "Recomendações com IA"}
-            </Button>
-          )}
-          <Button size="sm" variant="outline" className={cn(!(minhas.length > 0 && !carregando && !("erro" in entrada)) && "ml-auto")} disabled={!texto || carregando || recVelha} title={recVelha ? "Refaça as recomendações: os números mudaram" : undefined} onClick={copiar}>{copiado ? <><Check className="mr-1.5 h-4 w-4 text-emerald-500" />Copiado</> : <><Copy className="mr-1.5 h-4 w-4" />Copiar para WhatsApp</>}</Button>
+          <Button size="sm" variant="outline" className="ml-auto" disabled={!texto || carregando || recVelha} title={recVelha ? "Refaça as recomendações: os números mudaram" : undefined} onClick={copiar}>{copiado ? <><Check className="mr-1.5 h-4 w-4 text-emerald-500" />Copiado</> : <><Copy className="mr-1.5 h-4 w-4" />Copiar para WhatsApp</>}</Button>
         </div>
         {sugRec && (
           <div className="m-3">
             <SugestaoIA
               titulo="Sugestão da IA: Recomendações e Próximos Passos" valor={sugRec} onMudar={(v) => setSugRec({ proximos: v.proximos ?? [], fechamento: v.fechamento ?? "", marca: sugRec.marca })}
-              onAprovar={(v) => guardarRec({ proximos: v.proximos ?? [], fechamento: v.fechamento ?? "", marca: sugRec.marca })} onDescartar={() => setSugRec(null)} ocupado={pensando} onOutra={gerarRec}
+              onAprovar={(v) => guardarRec({ proximos: v.proximos ?? [], fechamento: v.fechamento ?? "", marca: sugRec.marca })} onDescartar={() => setSugRec(null)}
             />
           </div>
         )}
         {recVelha && !sugRec && (
           <div role="alert" className="m-3 rounded-md border border-amber-500/50 bg-amber-500/10 p-3 text-sm">
             <p className="font-medium text-amber-700 dark:text-amber-300">Recomendações feitas com outros números</p>
-            <p className="mt-1 text-muted-foreground">Os números mudaram depois que a IA escreveu as recomendações (sincronização, ajuste, métricas ou período). O "Copiar para WhatsApp" fica bloqueado até você refazer.</p>
-            <Button size="sm" className="mt-2" disabled={pensando} onClick={gerarRec}><Wand2 className="mr-1.5 h-4 w-4" />{pensando ? "Pensando..." : "Refazer recomendações com IA"}</Button>
+            <p className="mt-1 text-muted-foreground">Os números mudaram depois que a IA escreveu as recomendações (sincronização, ajuste, métricas ou período). Clique em "Refazer recomendações com IA", no campo da semana. Até lá, o "Copiar para WhatsApp" fica bloqueado.</p>
           </div>
         )}
         {temRec && !sugRec && !recVelha && (
