@@ -38,6 +38,15 @@
         ],
         "createdAt": "2026-11-27T18:55:29.972Z",
         "reason": "borda esquerda na cor da agência na lista de clientes, pedida pelo André no commit 9919f04 (anterior a esta sessão); mesmo padrão já liberado no ConectarContasDialog.tsx"
+      },
+      {
+        "rule": "side-tab",
+        "value": "*",
+        "files": [
+          "src/components/relatorios/SemanaDialog.tsx"
+        ],
+        "createdAt": "2026-11-27T20:24:14.953Z",
+        "reason": "agency color border on report client cards, same as relatorios.tsx (requested in 9919f04); line untouched this session"
       }
     ]
   }
