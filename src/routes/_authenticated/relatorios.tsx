@@ -1,10 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { BarChart3, BookOpen, FileBarChart, EyeOff, FileText, ListChecks, Pencil, Plug, Plus, RefreshCw, Search, Sparkles, Clock, type LucideIcon } from "lucide-react";
+import { BarChart3, BookOpen, FileBarChart, EyeOff, FileText, ListChecks, Pencil, Plug, Plus, RefreshCw, Search, Settings, Sparkles, Clock, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { DetalheCliente, argsDoCliente, buscarLinhas, quando } from "@/components/relatorios/DetalheCliente";
 import { ConectarContasDialog } from "@/components/relatorios/ConectarContasDialog";
 import { ConfigCliente } from "@/components/relatorios/ConfigCliente";
@@ -31,7 +31,6 @@ import { useEstadoF5 } from "@/lib/estadoF5";
 export const Route = createFileRoute("/_authenticated/relatorios")({ component: RelatoriosPage });
 
 const SEM_OCULTOS = { clientes: new Set<string>(), agencias: new Set<string>(), desativados: new Set<string>() };
-const nada = new Set<string>();
 const ORDENS = {
   agencia: "Por agência",
   alfa: "Ordem alfabética",
@@ -86,8 +85,6 @@ function RelatoriosPage() {
     window.addEventListener("resize", ajustar);
     return () => { ro.disconnect(); window.removeEventListener("resize", ajustar); };
   });
-  // Clientes que ficam de fora só da próxima geração (continuam ativos); zera depois de gerar.
-  const [fora, setFora] = useState<Set<string>>(nada);
 
   const recarregar = useCallback(async () => {
     try {
@@ -137,10 +134,9 @@ function RelatoriosPage() {
   };
   // Agência por agência (na ordem configurada) por padrão; as outras ordens desempatam pelo nome.
   const doFiltro = visiveis.filter((c) => agencia === "Todas" || agLabel(c) === agencia).sort((a, b) => chave(a) - chave(b) || a.nome.localeCompare(b.nome));
-  const desativado = (id: string) => fora.has(id);
   const lista = doFiltro.filter((c) => c.nome.toLowerCase().includes(busca.trim().toLowerCase()));
   const temConta = (id: string) => contas.some((c) => c.cliente_id === id);
-  const alvo = doFiltro.filter((c) => temConta(c.id) && !desativado(c.id));
+  const alvo = doFiltro.filter((c) => temConta(c.id));
   const faltam = alvo.filter((c) => !descricaoValida(semanas[c.id], semanaRef));
   const podeGerar = alvo.length > 0 && faltam.length === 0 && !gerando;
   const cli = visiveis.find((c) => c.id === sel) ?? lista[0] ?? visiveis[0];
@@ -176,7 +172,6 @@ function RelatoriosPage() {
     setGerando(false);
     if (feitos) toast.success(`${feitos} ${feitos === 1 ? "relatório gerado" : "relatórios gerados"}.`);
     if (erros.length) toast.error(`${erros.length} sem relatório: ${erros.join(" | ")}`, { duration: 15000 });
-    setFora(nada);
     await recarregar();
   };
 
@@ -207,10 +202,7 @@ function RelatoriosPage() {
     return "erro" in entrada ? "" : gerarRelatorio({ ...entrada, acoes: [], recomendacoes: undefined, fechamento: undefined });
   };
 
-  const alternarFora = (id: string) => setFora((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-
   const estado = (c: ClienteRel): { rotulo: string; cls: string; Icone: LucideIcon } => {
-    if (desativado(c.id)) return { rotulo: "Fora desta geração", cls: "text-muted-foreground", Icone: Clock };
     if (!temConta(c.id)) return { rotulo: "Sem conta ligada", cls: "text-muted-foreground", Icone: Clock };
     if (!descricaoValida(semanas[c.id], semanaRef)) return { rotulo: "Falta a descrição da semana", cls: "text-amber-600 dark:text-amber-400", Icone: Pencil };
     if (gerados[c.id]) return { rotulo: "Gerado hoje", cls: "text-emerald-600 dark:text-emerald-400", Icone: FileText };
@@ -237,18 +229,25 @@ function RelatoriosPage() {
             <Search className="pointer-events-none absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input className="pl-8" placeholder="Buscar cliente" aria-label="Buscar cliente" value={busca} onChange={(e) => setBusca(e.target.value)} />
           </div>
-          <Button variant="outline" onClick={() => setDlgConta(true)}><Plus className="mr-1.5 h-4 w-4" />Nova conta</Button>
-          <Button variant="outline" onClick={() => { setDlgLista(true); void atualizarContasMeta().then(() => recarregar()); }}><Plug className="mr-1.5 h-4 w-4" />Conectar conta</Button>
           <Button variant="outline" disabled={sincronizando} onClick={() => void sincronizar()}><RefreshCw className={cn("mr-1.5 h-4 w-4", sincronizando && "animate-spin")} />{sincronizando ? "Sincronizando…" : "Sincronizar"}</Button>
-          <Button variant="outline" onClick={() => setDlgMet(true)}><ListChecks className="mr-1.5 h-4 w-4" />Métricas</Button>
-          <Button variant="outline" onClick={() => setDlgVis(true)}><EyeOff className="mr-1.5 h-4 w-4" />Ocultar{nOcultos > 0 && <span className="ml-1.5 rounded bg-muted px-1.5 text-xs">{nOcultos}</span>}</Button>
+          {/* modal={false}: abrir um diálogo a partir do item não deixa o corpo da página travado (pointer-events). */}
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline"><Settings className="mr-1.5 h-4 w-4" />Configurações{nOcultos > 0 && <span className="ml-1.5 rounded bg-muted px-1.5 text-xs">{nOcultos}</span>}</Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-52">
+              <DropdownMenuItem onSelect={() => setDlgConta(true)}><Plus className="mr-2 h-4 w-4" />Nova conta</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => { setDlgLista(true); void atualizarContasMeta().then(() => recarregar()); }}><Plug className="mr-2 h-4 w-4" />Conectar conta</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setDlgMet(true)}><ListChecks className="mr-2 h-4 w-4" />Métricas</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setDlgVis(true)}><EyeOff className="mr-2 h-4 w-4" />Ocultar{nOcultos > 0 && <span className="ml-auto rounded bg-muted px-1.5 text-xs">{nOcultos}</span>}</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
-      <PeriodoBarra valor={periodo} onChange={setPeriodo} compIni={compIni} compFim={compFim} />
-
-      <div ref={grade} className="grid gap-4 lg:grid-cols-[360px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
+      <div ref={grade} className="grid grid-cols-1 gap-4 lg:grid-cols-[360px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
         <div className="flex min-h-0 flex-col gap-3">
+          <div className="shrink-0"><PeriodoBarra valor={periodo} onChange={setPeriodo} compIni={compIni} compFim={compFim} /></div>
           <div className="shrink-0 space-y-2 rounded-lg border bg-card/40 p-2.5">
             <Button variant="outline" className="w-full px-2" disabled={alvo.length === 0} onClick={() => setDlgSemana(true)}>
               <ListChecks className="mr-1.5 h-4 w-4 shrink-0" /><span className="truncate">Preencher semana</span>
@@ -287,12 +286,11 @@ function RelatoriosPage() {
                 <div key={c.id} role="button" tabIndex={0} onClick={() => setSel(c.id)} onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) setSel(c.id); }}
                   style={{ borderLeft: `4px solid ${meta(c.agencia)?.hex ?? "transparent"}`, backgroundColor: `${meta(c.agencia)?.hex ?? "#000000"}10` }}
                   className={cn("flex w-full cursor-pointer items-center gap-3 px-3 py-3 text-left hover:brightness-110", cli?.id === c.id && "ring-1 ring-inset ring-primary/60")}>
-                  <div className={cn("min-w-0 flex-1", desativado(c.id) && "opacity-50")}>
+                  <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5"><span className="truncate font-medium">{c.nome}</span><E.Icone className={cn("h-3.5 w-3.5 shrink-0", E.cls)} aria-label={E.rotulo}><title>{E.rotulo}</title></E.Icone></div>
                     <div className="mt-0.5"><span className="inline-block rounded border px-1.5 text-[10px]" style={agenciaBadgeStyle(meta(c.agencia)?.hex)}>{agLabel(c)}</span></div>
                   </div>
-                  <div className={cn("flex w-20 shrink-0 items-center justify-center gap-2", desativado(c.id) && "opacity-50")}>{redes.map((r) => <Logo key={r} rede={r} size={22} />)}</div>
-                  {temConta(c.id) && <Switch checked={!desativado(c.id)} onClick={(e) => e.stopPropagation()} onCheckedChange={() => alternarFora(c.id)} aria-label={`Incluir ${c.nome} nesta geração`} title="Incluir nesta geração" />}
+                  <div className="flex w-20 shrink-0 items-center justify-center gap-2">{redes.map((r) => <Logo key={r} rede={r} size={22} />)}</div>
                 </div>
               );
             })}
