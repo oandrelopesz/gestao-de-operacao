@@ -161,7 +161,6 @@ export function DetalheCliente({ cliente, agencia, contas, templates, uso, seman
           {(["previa", "metricas"] as const).map((a) => (
             <button key={a} type="button" onClick={() => setAba(a)} className={cn("rounded-md px-3 py-1 text-sm", aba === a ? "bg-primary/10 font-medium" : "text-muted-foreground hover:bg-muted")}>{a === "previa" ? "Prévia do relatório" : "Métricas do período"}</button>
           ))}
-          {doGerado && <span className="text-xs text-muted-foreground">Mostrando o relatório gerado</span>}
           <Button size="sm" variant="outline" className="ml-auto" disabled={!texto || carregando || recVelha} title={recVelha ? "Refaça as recomendações: os números mudaram" : undefined} onClick={copiar}>{copiado ? <><Check className="mr-1.5 h-4 w-4 text-emerald-500" />Copiado</> : <><Copy className="mr-1.5 h-4 w-4" />Copiar para WhatsApp</>}</Button>
         </div>
         {sugRec && (
