@@ -16,7 +16,7 @@ async function uma({ id, conta_id, conta_nome, grupo }) {
   let r;
   try { r = (await chamar({ acao: "conferir", bm: grupo, conta: conta_id, periodos: PERIODOS })).resultado?.[0]; } catch (e) { r = { ok: false, erro: e.message }; }
   if (!r?.ok) { resumo.push({ bm: grupo, conta: conta_nome, erro: (r?.erro ?? "sem resposta").slice(0, 110) }); return; }
-  const { rows } = await c.query(`select campanha, data::text as data, data_fim::text as data_fim, m from relatorios_metricas_dia where conta=$1 and data>='2026-10-01'`, [id]);
+  const { rows } = await c.query(`select campanha, data::text as data, data_fim::text as data_fim, m from relatorios_metricas_dia where conta=$1 and data>='2026-11-13'`, [id]);
   const lin = { bm: grupo, conta: conta_nome };
   for (const [ini, fim] of PERIODOS) {
     const api = r.periodos[`${ini}|${fim}`] ?? {};
