@@ -50,6 +50,7 @@ import { cn } from "@/lib/utils";
 import { useAgencias, agenciaBorderStyle } from "@/lib/agencias";
 import { useBusca } from "@/lib/useBusca";
 import { MensagemBusca } from "@/components/MensagemBusca";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 export const Route = createFileRoute("/_authenticated/acessos")({
   component: AcessosPage,
@@ -121,8 +122,8 @@ function AcessosPage() {
   const { agencias } = useAgencias();
   const [acessos, setAcessos] = useCachedState<Acesso[]>(CACHE_KEYS.acessos, []);
   const [loading, setLoading] = useState(!hasCached(CACHE_KEYS.acessos));
-  const [searchQuery, setSearchQuery] = useState("");
-  const [agenciaFilter, setAgenciaFilter] = useState<string>("todos");
+  const [searchQuery, setSearchQuery] = useEstadoF5("busca", "");
+  const [agenciaFilter, setAgenciaFilter] = useEstadoF5<string>("agencia", "todos");
 
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);

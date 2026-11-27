@@ -13,6 +13,7 @@ import { dd } from "@/lib/relatoriosPeriodo";
 import { cn } from "@/lib/utils";
 import { Logo } from "./Logo";
 import { CamposSemana } from "./SemanaDialog";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 export type LinhasPorConta = Record<string, (Linha & { campanha: string })[]>;
 export interface PeriodoRel { ini: string; fim: string; compIni: string; compFim: string }
@@ -56,7 +57,7 @@ export function DetalheCliente({ cliente, agencia, contas, templates, uso, seman
   const ligadas = minhas.map((c) => c.plataforma);
   const [linhas, setLinhas] = useState<LinhasPorConta>({});
   const [carregando, setCarregando] = useState(false);
-  const [aba, setAba] = useState<"previa" | "metricas">("previa");
+  const [aba, setAba] = useEstadoF5<"previa" | "metricas">("detalhe.aba", "previa");
   const [copiado, setCopiado] = useState(false);
   const { ini, fim, compIni, compFim } = periodo;
 

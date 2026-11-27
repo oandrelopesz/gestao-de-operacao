@@ -24,6 +24,7 @@ import { CACHE_KEYS, loadClientesLite } from "@/lib/data";
 import { useCachedState, hasCached } from "@/lib/pageCache";
 import { toast } from "sonner";
 import { MensagemBusca } from "@/components/MensagemBusca";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 export const Route = createFileRoute("/_authenticated/ideias")({
   component: IdeiasPage,
@@ -37,9 +38,9 @@ function IdeiasPage() {
   const [clientes, setClientes] = useCachedState<{ id: string; nome: string; agencia: string }[]>(CACHE_KEYS.clientesLite, []);
   const [loading, setLoading] = useState(!hasCached(CACHE_KEYS.ideias));
   const [erro, setErro] = useState<string | null>(null);
-  const [busca, setBusca] = useState("");
-  const [filtroTipo, setFiltroTipo] = useState("todos");
-  const [filtroAgencia, setFiltroAgencia] = useState("todas");
+  const [busca, setBusca] = useEstadoF5("busca", "");
+  const [filtroTipo, setFiltroTipo] = useEstadoF5("tipo", "todos");
+  const [filtroAgencia, setFiltroAgencia] = useEstadoF5("agencia", "todas");
   const [situacao, setSituacao] = useState<SituacaoIdeia>("abertas");
   const [dialog, setDialog] = useState<{ ideia?: Ideia } | null>(null);
   const [enviando, setEnviando] = useState<Ideia | null>(null);

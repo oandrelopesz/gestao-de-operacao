@@ -62,6 +62,7 @@ import { useBusca } from "@/lib/useBusca";
 import { MensagemBusca } from "@/components/MensagemBusca";
 import { format, differenceInDays } from "date-fns";
 import { ptBR } from "date-fns/locale";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 export const Route = createFileRoute("/_authenticated/livros")({
   component: LivrosPage,
@@ -80,10 +81,10 @@ type Livro = {
 };
 
 function LivrosPage() {
-  const [aba, setAba] = useState<string>("estante");
+  const [aba, setAba] = useEstadoF5<string>("aba", "estante");
   const [livros, setLivros] = useCachedState<Livro[]>(CACHE_KEYS.livros, []);
   const [loading, setLoading] = useState(!hasCached(CACHE_KEYS.livros));
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useEstadoF5("busca", "");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingLivro, setEditingLivro] = useState<Partial<Livro> | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);

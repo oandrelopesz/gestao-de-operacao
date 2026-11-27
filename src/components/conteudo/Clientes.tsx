@@ -15,6 +15,7 @@ import { fetchContas, type ContaInstagram } from "@/lib/instagram";
 import { cofrePastas, kitDoCofre, ligarCliente, ocultarClientes, salvarCliente, type ClienteConteudo } from "@/lib/conteudo";
 import { faltaParaGerar, normalizarNome, type Formato } from "../../../supabase/functions/conteudo/regras.ts";
 import { GavetaCliente } from "./GavetaCliente";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 export function Campo({ rotulo, children }: { rotulo: string; children: ReactNode }) {
   return <div className="space-y-1"><Label>{rotulo}</Label>{children}</div>;
@@ -33,7 +34,7 @@ interface Item { cliente_id: string; nome: string; linha: ClienteConteudo | null
 export function Clientes({ clientes, recarregar }: { clientes: ClienteConteudo[] | null; recarregar: () => void }) {
   const [opcoes, setOpcoes] = useState<ClienteOpcao[]>([]);
   const [contas, setContas] = useState<ContaInstagram[]>([]);
-  const [busca, setBusca] = useState("");
+  const [busca, setBusca] = useEstadoF5("conteudoClientes.busca", "");
   const [ocultos, setOcultos] = useState(false);
   const [marcados, setMarcados] = useState<Set<string>>(new Set());
   const [aberto, setAberto] = useState<string | null>(null); // cliente_id: a linha pode chegar depois do recarregar

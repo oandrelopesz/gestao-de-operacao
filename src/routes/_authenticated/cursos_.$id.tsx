@@ -17,6 +17,7 @@ import { PainelEnvio, usePainelEnvio } from "@/components/cursos/materiais/Paine
 import { ExcluirDialog, LinkDialog, MoverDialog, PastaDialog, RenomearDialog } from "@/components/cursos/materiais/DialogosMateriais";
 import { NotaDialog } from "@/components/cursos/materiais/NotaDialog";
 import { VisualizadorMaterial } from "@/components/cursos/materiais/VisualizadorMaterial";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 export const Route = createFileRoute("/_authenticated/cursos_/$id")({ component: MateriaisDoCurso });
 
@@ -29,8 +30,8 @@ function MateriaisDoCurso() {
 
   const [nomeCurso, setNomeCurso] = useState("");
   const [assistindo, setAssistindo] = useState(false);
-  const [pastaId, setPastaId] = useState<string | null>(null);
-  const [busca, setBusca] = useState("");
+  const [pastaId, setPastaId] = useEstadoF5<string | null>("pasta", null);
+  const [busca, setBusca] = useEstadoF5("busca", "");
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
   const [pastaDlg, setPastaDlg] = useState<{ pasta: Material | null; parentId: string | null } | null>(null);
   const [linkDlg, setLinkDlg] = useState<{ link: Material | null; parentId: string | null } | null>(null);

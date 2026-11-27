@@ -21,6 +21,7 @@ import {
 import { DriveEscopoError, listarPasta, salvarItem, trilhaAte } from "@/lib/driveLeitura";
 import { useBusca } from "@/lib/useBusca";
 import { MensagemBusca } from "@/components/MensagemBusca";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 export interface NavegadorPastaProps {
   formulario: Formulario;
@@ -47,7 +48,7 @@ export function NavegadorPasta(p: NavegadorPastaProps) {
   const [trilha, setTrilha] = useState<ItemDrive[]>([]);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  const [busca, setBusca] = useState("");
+  const [busca, setBusca] = useEstadoF5("pasta.busca", "");
   const temLista = useRef(false);
   const naRaiz = p.pastaId === p.formulario.pastaId;
   const { onSemPermissao } = p;

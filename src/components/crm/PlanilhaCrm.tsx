@@ -11,6 +11,7 @@ import { formatarData, formatarDataHora, formatarReais } from "@/lib/crmFormato"
 import { formatarTelefone } from "@/lib/crmWhatsapp";
 import type { ColunaCrm, LeadCrm } from "@/lib/crmTipos";
 import { cn } from "@/lib/utils";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 const POR_PAGINA = 50;
 
@@ -90,7 +91,7 @@ function Corte({ largura, children }: { largura: string; children: string }) {
 export function PlanilhaCrm({ leads }: { leads: LeadCrm[] }) {
   const { colunaDoLead, abrirFicha } = useCrm();
   const agora = useAgora();
-  const [ordem, setOrdem] = useState<{ campo: Campo; direcao: Direcao }>({ campo: "entrada", direcao: "desc" });
+  const [ordem, setOrdem] = useEstadoF5<{ campo: Campo; direcao: Direcao }>("planilhaCrm.ordem", { campo: "entrada", direcao: "desc" });
   const [pagina, setPagina] = useState(1);
   const [selecionados, setSelecionados] = useState<Set<string>>(() => new Set());
 

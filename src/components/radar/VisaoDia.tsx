@@ -21,6 +21,7 @@ import type { Classe, Filtros, StatusAchado, TipoEvento } from "@/lib/radar";
 import { useDiaAnteriorComConteudo, useDiaRadar } from "@/lib/radarDados";
 import { CardAchado } from "./CardAchado";
 import { TextoWhatsapp } from "./TextoWhatsapp";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 type MudarFiltros = (f: Filtros, opcoes?: { substituir?: boolean }) => void;
 
@@ -55,7 +56,7 @@ export function VisaoDia({
   const data = filtros.dia ?? hojeSP();
   const q = useDiaRadar(data);
   const anterior = useDiaAnteriorComConteudo(data);
-  const [mostrarTodos, setMostrarTodos] = useState(false);
+  const [mostrarTodos, setMostrarTodos] = useEstadoF5("radarDia.todos", false);
   const [comoWhatsapp, setComoWhatsapp] = useState(false);
 
   // Ids vistos na primeira carga bem-sucedida do dia; alerta fora dessa lista é "novo".

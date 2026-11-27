@@ -12,7 +12,7 @@ import { ImportarCsvDialog } from "@/components/relatorios/ImportarCsvDialog";
 import { Logo } from "@/components/relatorios/Logo";
 import { MetricasDialog } from "@/components/relatorios/MetricasDialog";
 import { PromptContaDialog } from "@/components/relatorios/PromptContaDialog";
-import { PeriodoBarra, periodoInicial, type PeriodoEstado } from "@/components/relatorios/PeriodoBarra";
+import { PeriodoBarra, periodoAtualizado, periodoInicial, type PeriodoEstado } from "@/components/relatorios/PeriodoBarra";
 import { SemanaDialog, descricaoValida } from "@/components/relatorios/SemanaDialog";
 import { VisibilidadeDialog } from "@/components/relatorios/VisibilidadeDialog";
 import { agenciaBadgeStyle, useAgencias } from "@/lib/agencias";
@@ -26,6 +26,7 @@ import { montarEntrada } from "@/lib/relatoriosMontar";
 import { montarNotas } from "@/lib/relatoriosNota";
 import { comparativo, hojeSP, segundaDe } from "@/lib/relatoriosPeriodo";
 import { cn } from "@/lib/utils";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 export const Route = createFileRoute("/_authenticated/relatorios")({ component: RelatoriosPage });
 
@@ -54,11 +55,11 @@ function RelatoriosPage() {
   const [ultimoEnvio, setUltimoEnvio] = useState<string | null>(null);
   const [carregou, setCarregou] = useState(false);
 
-  const [periodo, setPeriodo] = useState<PeriodoEstado>(periodoInicial);
-  const [agencia, setAgencia] = useState("Todas");
-  const [busca, setBusca] = useState("");
-  const [ordem, setOrdem] = useState<keyof typeof ORDENS>("agencia");
-  const [sel, setSel] = useState("");
+  const [periodo, setPeriodo] = useEstadoF5<PeriodoEstado>("periodo", periodoInicial, periodoAtualizado);
+  const [agencia, setAgencia] = useEstadoF5("agencia", "Todas");
+  const [busca, setBusca] = useEstadoF5("busca", "");
+  const [ordem, setOrdem] = useEstadoF5<keyof typeof ORDENS>("ordem", "agencia");
+  const [sel, setSel] = useEstadoF5("cliente", "");
   const [dlgSemana, setDlgSemana] = useState(false);
   const [dlgConfig, setDlgConfig] = useState(false);
   const [dlgVis, setDlgVis] = useState(false);

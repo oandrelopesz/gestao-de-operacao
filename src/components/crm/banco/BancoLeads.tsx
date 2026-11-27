@@ -47,6 +47,7 @@ import { BancoFicha } from "./BancoFicha";
 import { BancoNovoLead } from "./BancoNovoLead";
 import { BancoSelecaoBarra } from "./BancoSelecaoBarra";
 import { cn } from "@/lib/utils";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 const TODAS = "todas";
 
@@ -340,8 +341,8 @@ export function BancoLeads({ onAbrirNoCrm }: { onAbrirNoCrm: (crmId: string) => 
   const { abas, leads, setLeads, status, carregando, erro } = useBancoLeads();
   const crm = useCrm();
   const [abaAtual, setAbaAtual] = useState<string>(() => lerLocal("banco-leads-aba", TODAS));
-  const [busca, setBusca] = useState("");
-  const [filtro, setFiltro] = useState<FiltroBanco>(FILTRO_BANCO_PADRAO);
+  const [busca, setBusca] = useEstadoF5("banco.busca", "");
+  const [filtro, setFiltro] = useEstadoF5<FiltroBanco>("banco.filtro", FILTRO_BANCO_PADRAO);
   const [fichaId, setFichaId] = useState<string | null>(null);
   const [novoAberto, setNovoAberto] = useState(false);
   const [selecionados, setSelecionados] = useState<Set<string>>(() => new Set());

@@ -98,6 +98,7 @@ import { cn } from "@/lib/utils";
 import { useAgencias } from "@/lib/agencias";
 import { useBusca } from "@/lib/useBusca";
 import { MensagemBusca } from "@/components/MensagemBusca";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 // ?mes=AAAA-MM: o mês mostrado na aba. Sem ele (o link de sempre, /financeiro) ou inválido, vale o mês atual.
 export const Route = createFileRoute("/_authenticated/financeiro")({
@@ -229,10 +230,10 @@ function FinanceiroPage() {
   const [data, setData] = useCachedState<FinanceiroView[]>(CACHE_KEYS.financeiro, []);
   const [registros, setRegistros] = useCachedState<RegistroRecebimento[]>(CACHE_KEYS.financeiroRegistros, []);
   const [loading, setLoading] = useState(!(hasCached(CACHE_KEYS.financeiro) && hasCached(CACHE_KEYS.financeiroRegistros)));
-  const [viewMode, setViewMode] = useState<"cards" | "list">("cards");
-  const [filterTipo, setFilterTipo] = useState<string>("all");
-  const [filterStatus, setFilterStatus] = useState<string>("all");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [viewMode, setViewMode] = useEstadoF5<"cards" | "list">("visao", "cards");
+  const [filterTipo, setFilterTipo] = useEstadoF5<string>("tipo", "all");
+  const [filterStatus, setFilterStatus] = useEstadoF5<string>("status", "all");
+  const [searchQuery, setSearchQuery] = useEstadoF5("busca", "");
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingFonte, setEditingFonte] = useState<any>(null);

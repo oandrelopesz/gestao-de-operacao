@@ -13,6 +13,7 @@ import { formatarTamanhoGrande } from "@/lib/cursoMateriaisArvore";
 import { moverNaOrdem, ordemPersonalizadaDe, ordenarCursos, type CursoOrdenavel, type ModoOrdem } from "@/lib/cursosOrdem";
 import { useTotalR2 } from "@/components/cursos/materiais/useMateriais";
 import { ConsumoR2 } from "@/components/cursos/materiais/ConsumoR2";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 export const Route = createFileRoute("/_authenticated/cursos_/materiais")({ component: HubMateriais });
 
@@ -49,7 +50,7 @@ function HubMateriais() {
   const [agregado, setAgregado] = useState<Agregado>({});
   const [carregando, setCarregando] = useState(true);
   const [modo, setModo] = useState<ModoOrdem>(lerModo);
-  const [soAssistindo, setSoAssistindo] = useState(false);
+  const [soAssistindo, setSoAssistindo] = useEstadoF5("assistindo", false);
   const [arrastandoId, setArrastandoId] = useState<string | null>(null);
   const salvando = useRef(false);
 

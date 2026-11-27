@@ -27,6 +27,7 @@ import {
 } from "@/lib/fluxosDados";
 import type { Tema } from "@/components/temas/TemasLista";
 import { TemasFluxoDialog } from "@/components/fluxos/TemasFluxo";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 export const Route = createFileRoute("/_authenticated/fluxogramas/")({ component: FluxogramasPage });
 
@@ -55,8 +56,8 @@ function FluxogramasPage() {
   const [fluxos, setFluxos] = useCachedState<FluxoResumo[] | null>("fluxos.lista", null);
   const [temas, setTemas] = useCachedState<Tema[]>("fluxos.temas", []);
   const [erro, setErro] = useState<string | null>(null);
-  const [filtro, setFiltro] = useState<string>(TODOS);
-  const [busca, setBusca] = useState("");
+  const [filtro, setFiltro] = useEstadoF5<string>("filtro", TODOS);
+  const [busca, setBusca] = useEstadoF5("busca", "");
   const [temasAberto, setTemasAberto] = useState(false);
   const [novo, setNovo] = useState<{ titulo: string; tema_id: string | null; modelo: string | null } | null>(null);
   const [criando, setCriando] = useState(false);

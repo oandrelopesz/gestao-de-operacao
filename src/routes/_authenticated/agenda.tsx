@@ -22,6 +22,7 @@ import { FALLBACK_USER_ID, getUserId } from "@/lib/clientesService";
 import { BotaoGoogleLogin } from "@/components/swipe/BotaoGoogleLogin";
 import { EventoDialog, type AberturaEvento } from "@/components/agenda/EventoDialog";
 import type { VisaoAgenda } from "@/components/agenda/AgendaGrade";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 const AgendaGrade = lazy(() => import("@/components/agenda/AgendaGrade"));
 
@@ -81,7 +82,7 @@ function AgendaPage() {
   const [ocultas, setOcultas] = useState<string[]>([]);
   /** Bloco "Agendas" à esquerda; escondido, a grade ocupa a largura toda. */
   const [painelAberto, setPainelAberto] = useState(true);
-  const [visao, setVisao] = useState<VisaoAgenda>("timeGridWeek");
+  const [visao, setVisao] = useEstadoF5<VisaoAgenda>("visao", "timeGridWeek");
   const [periodo, setPeriodo] = useState<{ inicio: Date; fim: Date; titulo: string } | null>(null);
   const [ocorrencias, setOcorrencias] = useState<Ocorrencia[]>([]);
   const [carregandoEventos, setCarregandoEventos] = useState(false);

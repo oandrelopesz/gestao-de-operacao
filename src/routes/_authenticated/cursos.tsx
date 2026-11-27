@@ -49,6 +49,7 @@ import { hojeBrasilia } from "@/lib/entrega";
 import { excluirMateriaisDoCurso } from "@/lib/cursoMateriais";
 import { useBusca } from "@/lib/useBusca";
 import { MensagemBusca } from "@/components/MensagemBusca";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 type Tema = string; // enum legado; a classificação agora é por categoria_id
 
@@ -110,7 +111,7 @@ function CursosPage() {
   const [cursos, setCursos] = useCachedState<Curso[]>(CACHE_KEYS.cursos, []);
   const [categorias, setCategorias] = useCachedState<Categoria[]>(CACHE_KEYS.cursoCategorias, []);
   const [loading, setLoading] = useState(!hasCached(CACHE_KEYS.cursos));
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useEstadoF5("busca", "");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingCourse, setEditingCourse] = useState<Curso | null>(null);
   const [deletingCourse, setDeletingCourse] = useState<Curso | null>(null);

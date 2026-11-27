@@ -17,6 +17,7 @@ import { useCachedState, hasCached } from "@/lib/pageCache";
 import { useAgencias, agenciaBadgeStyle } from "@/lib/agencias";
 import { formatMoeda } from "@/lib/moedas";
 import { useBusca } from "@/lib/useBusca";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 interface Conta {
   id: string;
@@ -46,7 +47,7 @@ export function SaldoForaDoMonitor({ grupo }: { grupo: "pausados" | "churn" }) {
   const [dados, setDados] = useCachedState<Conta[]>(CACHE_KEYS.saldoFora, []);
   const [loading, setLoading] = useState(!hasCached(CACHE_KEYS.saldoFora));
   const [erro, setErro] = useState<string | null>(null);
-  const [busca, setBusca] = useState("");
+  const [busca, setBusca] = useEstadoF5("foraMonitor.busca", "");
   const [reativando, setReativando] = useState<Grupo | null>(null);
   const pausados = grupo === "pausados";
 

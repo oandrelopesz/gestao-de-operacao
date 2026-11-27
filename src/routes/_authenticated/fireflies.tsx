@@ -32,6 +32,7 @@ import {
 } from "@/components/fireflies/PreviewDialog";
 import { exportarMd } from "@/lib/firefliesMd";
 import { MensagemBusca } from "@/components/MensagemBusca";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 // Aba "Fireflies": reuniões gravadas pelo robô do Fireflies, importadas pelo worker da VPS
 // (transcrição e resumo em PDF e DOCX no bucket privado "fireflies"). Renomear e excluir gravam a intenção na
@@ -57,7 +58,7 @@ function FirefliesPage() {
   const [lista, setLista] = useCachedState<ReuniaoFireflies[] | null>(CACHE_KEYS.fireflies, null);
   const [erro, setErro] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(false);
-  const [busca, setBusca] = useState("");
+  const [busca, setBusca] = useEstadoF5("busca", "");
   const [previa, setPrevia] = useState<AlvoPrevia | null>(null);
   const [renomear, setRenomear] = useState<ReuniaoFireflies | null>(null);
   const [paraExcluir, setParaExcluir] = useState<ReuniaoFireflies | null>(null);

@@ -26,6 +26,7 @@ import {
 import { SEM_TEMA, TODOS, contarPorTema, dominio, filtrarLinks, normalizarUrl } from "@/lib/linksTexto";
 import { TemasLinksDialog } from "@/components/links/TemasLinks";
 import { MensagemBusca } from "@/components/MensagemBusca";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 export const Route = createFileRoute("/_authenticated/links")({ component: LinksPage });
 
@@ -39,8 +40,8 @@ function LinksPage() {
   const [temas, setTemas] = useCachedState<TemaLink[]>(CACHE_KEYS.linksTemas, []);
   const [carregando, setCarregando] = useState(!hasCached(CACHE_KEYS.links));
   const [erro, setErro] = useState<string | null>(null);
-  const [filtro, setFiltro] = useState<string>(TODOS);
-  const [busca, setBusca] = useState("");
+  const [filtro, setFiltro] = useEstadoF5<string>("filtro", TODOS);
+  const [busca, setBusca] = useEstadoF5("busca", "");
   const [edicao, setEdicao] = useState<Edicao | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [temasAberto, setTemasAberto] = useState(false);

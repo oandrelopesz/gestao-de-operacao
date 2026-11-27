@@ -15,6 +15,7 @@ import {
 } from "../../../supabase/functions/conteudo/regras.ts";
 import { Campo } from "./Clientes";
 import { PostDialog } from "./PostDialog";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 const TODOS = "todos";
 export const horaDe = (iso: string) => new Date(iso).toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
@@ -22,7 +23,7 @@ const rotuloDia = (dia: string) => new Date(`${dia}T12:00:00Z`).toLocaleDateStri
 
 export function Semana({ clientes }: { clientes: ClienteConteudo[] }) {
   const [segunda, setSegunda] = useState(() => segundaDaSemana(hojeBrasilia()));
-  const [filtro, setFiltro] = useState(TODOS);
+  const [filtro, setFiltro] = useEstadoF5("semana.filtro", TODOS);
   const [posts, setPosts] = useState<PostConteudo[] | null>(null);
   const [aberto, setAberto] = useState<string | null>(null);
   const [gerando, setGerando] = useState(false);

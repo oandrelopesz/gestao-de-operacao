@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CLASSES, CONFIANCAS, STATUS, TEMAS, TIPOS } from "@/lib/radar";
 import type { Achado } from "@/lib/radar";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 type Coluna = "data" | "id" | "classe" | "titulo" | "temas" | "tipo" | "confianca" | "estagio" | "status" | "links";
 type Ordem = { coluna: Coluna; direcao: "asc" | "desc" };
@@ -52,7 +53,7 @@ function ordenar(lista: Achado[], ordem: Ordem): Achado[] {
 }
 
 export function VisaoTabela({ achados, onAbrirDia }: { achados: Achado[]; onAbrirDia: (data: string) => void }) {
-  const [ordem, setOrdem] = useState<Ordem>({ coluna: "data", direcao: "desc" });
+  const [ordem, setOrdem] = useEstadoF5<Ordem>("radarTabela.ordem", { coluna: "data", direcao: "desc" });
 
   if (achados.length === 0) {
     return <p className="py-10 text-center text-sm text-muted-foreground">Nenhum achado com esses filtros</p>;

@@ -30,6 +30,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useBusca } from "@/lib/useBusca";
 import { MensagemBusca } from "@/components/MensagemBusca";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 export const Route = createFileRoute("/_authenticated/nps")({
   component: NPSPage,
@@ -78,9 +79,9 @@ function NPSPage() {
   const queryClient = useQueryClient();
   const { Historico: NPSHistoryDrawer, garantir: garantirHistorico } = useHistoricoNps();
   const { agencias, label: agenciaLabelOf, meta: agenciaMetaOf } = useAgencias();
-  const [filterAgencia, setFilterAgencia] = useState<string>("all");
-  const [filterCategory, setFilterCategory] = useState<string>("all");
-  const [searchQuery, setSearchQuery] = useState("");
+  const [filterAgencia, setFilterAgencia] = useEstadoF5<string>("agencia", "all");
+  const [filterCategory, setFilterCategory] = useEstadoF5<string>("categoria", "all");
+  const [searchQuery, setSearchQuery] = useEstadoF5("busca", "");
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [editingAvaliacao, setEditingAvaliacao] = useState<any>(null);
   const [formClienteId, setFormClienteId] = useState<string | undefined>(undefined);

@@ -62,6 +62,7 @@ import { MensagemBusca } from "@/components/MensagemBusca";
 import { ClientesChurn } from "@/components/clientes/ClientesChurn";
 import { ClientesPausados } from "@/components/clientes/ClientesPausados";
 import { useAparencia } from "@/lib/aparencia";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 /** "Abrir ficha" no menu do cliente: a ficha é do front novo, então só aparece fora da aparência Clássica */
 function ItemFicha({ id }: { id: string }) {
@@ -129,10 +130,10 @@ function ClientesPage() {
   const [clientes, setClientes] = useCachedState<ClienteView[]>(CACHE_KEYS.clientesView, []);
   const [loading, setLoading] = useState(!hasCached(CACHE_KEYS.clientesView));
   const [fetchError, setFetchError] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
-  const [operacionalFilter, setOperacionalFilter] = useState<string>("all_active");
-  const [showArquivados, setShowArquivados] = useState(false);
+  const [search, setSearch] = useEstadoF5("busca", "");
+  const [statusFilter, setStatusFilter] = useEstadoF5<string>("status", "all");
+  const [operacionalFilter, setOperacionalFilter] = useEstadoF5<string>("operacional", "all_active");
+  const [showArquivados, setShowArquivados] = useEstadoF5("arquivados", false);
   /** Valor atual do controle para quem roda depois (o "Desfazer" do aviso guarda uma versão antiga da tela) */
   const showArquivadosRef = useRef(showArquivados);
   showArquivadosRef.current = showArquivados;

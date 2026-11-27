@@ -32,6 +32,7 @@ import { loginSilencioso } from "@/lib/googleAuth";
 import { SwipeAddDialog } from "@/components/swipe/SwipeAddDialog";
 import { BotaoGoogleLogin } from "@/components/swipe/BotaoGoogleLogin";
 import { ExcluirNichoDialog } from "@/components/swipe/ExcluirNichoDialog";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 export const Route = createFileRoute("/_authenticated/swipe")({
   component: SwipePage,
@@ -64,9 +65,9 @@ function SwipePage() {
   const [itemOcupado, setItemOcupado] = useState<string | null>(null);
   const [loading, setLoading] = useState(!hasCached(CACHE_KEYS.swipeItens));
   const [erro, setErro] = useState<string | null>(null);
-  const [busca, setBusca] = useState("");
-  const [filtroRede, setFiltroRede] = useState("todas");
-  const [filtroStatus, setFiltroStatus] = useState("todos");
+  const [busca, setBusca] = useEstadoF5("busca", "");
+  const [filtroRede, setFiltroRede] = useEstadoF5("rede", "todas");
+  const [filtroStatus, setFiltroStatus] = useEstadoF5("status", "todos");
   const [selecao, setSelecao] = useState<Selecao>({});
   const [abertos, setAbertos] = useState<Set<string>>(new Set());
   const [dialog, setDialog] = useState<{ completar?: SwipeItem; preset?: Selecao } | null>(null);

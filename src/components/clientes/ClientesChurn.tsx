@@ -19,6 +19,7 @@ import { useAgencias, agenciaBadgeStyle } from "@/lib/agencias";
 import { formatBRL } from "@/lib/clientes";
 import { useBusca } from "@/lib/useBusca";
 import { MensagemBusca } from "@/components/MensagemBusca";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 interface ClienteChurn {
   id: string;
@@ -42,13 +43,13 @@ const saiuEm = (c: ClienteChurn) => (c.churn_efeito_imediato ? c.churn_em : c.co
 
 /** Sub-aba "Em churn" de Clientes: quem já saiu da agência, com a data do churn. */
 export function ClientesChurn() {
-  const [agencia, setAgencia] = useState("todos");
+  const [agencia, setAgencia] = useEstadoF5("churn.agencia", "todos");
   const { agencias, meta: agenciaMetaOf, label: agenciaLabelOf } = useAgencias();
   const [clientes, setClientes] = useCachedState<ClienteChurn[]>(CACHE_KEYS.clientesChurn, []);
   const [loading, setLoading] = useState(!hasCached(CACHE_KEYS.clientesChurn));
   const [erro, setErro] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
-  const [mes, setMes] = useState("todos");
+  const [search, setSearch] = useEstadoF5("churn.busca", "");
+  const [mes, setMes] = useEstadoF5("churn.mes", "todos");
   const [reativando, setReativando] = useState<ClienteChurn | null>(null);
 
   const carregar = async () => {

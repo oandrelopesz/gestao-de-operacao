@@ -7,6 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useEstadoF5 } from "@/lib/estadoF5";
 import { useCachedState, hasCached } from "@/lib/pageCache";
 import { CACHE_KEYS } from "@/lib/data";
 import { formatBRL, maskBRLInput, parseBRLInput } from "@/lib/clientes";
@@ -44,8 +45,8 @@ function TaxasPage() {
   const [carregando, setCarregando] = useState(!hasCached(CACHE_KEYS.taxas));
   const [erro, setErro] = useState<string | null>(null);
 
-  const [direcao, setDirecao] = useState<Direcao>("acrescentar");
-  const [metodo, setMetodo] = useState<Metodo>("fora");
+  const [direcao, setDirecao] = useEstadoF5<Direcao>("direcao", "acrescentar");
+  const [metodo, setMetodo] = useEstadoF5<Metodo>("metodo", "fora");
   const [valorTxt, setValorTxt] = useState("");
   const [taxaTxt, setTaxaTxt] = useState("");
   const [nome, setNome] = useState("");

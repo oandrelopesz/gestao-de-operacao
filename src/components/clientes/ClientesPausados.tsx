@@ -18,6 +18,7 @@ import { useAgencias, agenciaBadgeStyle } from "@/lib/agencias";
 import { formatBRL } from "@/lib/clientes";
 import { useBusca } from "@/lib/useBusca";
 import { MensagemBusca } from "@/components/MensagemBusca";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 interface ClientePausado {
   id: string;
@@ -32,12 +33,12 @@ const dataBR = (d: string | null) => (d ? d.split("-").reverse().join("/") : "�
 
 /** Sub-aba "Pausados" de Clientes: quem está com o contrato parado, fora das demais abas até voltar. */
 export function ClientesPausados() {
-  const [agencia, setAgencia] = useState("todos");
+  const [agencia, setAgencia] = useEstadoF5("pausados.agencia", "todos");
   const { agencias, meta: agenciaMetaOf, label: agenciaLabelOf } = useAgencias();
   const [clientes, setClientes] = useCachedState<ClientePausado[]>(CACHE_KEYS.clientesPausados, []);
   const [loading, setLoading] = useState(!hasCached(CACHE_KEYS.clientesPausados));
   const [erro, setErro] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useEstadoF5("pausados.busca", "");
   const [reativando, setReativando] = useState<ClientePausado | null>(null);
 
   const carregar = async () => {

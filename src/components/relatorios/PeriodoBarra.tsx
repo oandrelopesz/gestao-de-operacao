@@ -11,6 +11,13 @@ export function periodoInicial(): PeriodoEstado {
   return { ini, fim, atalho: "Últimos 7 dias", modo: "Período anterior equivalente", custom: comparativo(ini, fim, "Período anterior equivalente") };
 }
 
+/** Período salvo antes de um F5: com atalho ("Últimos 7 dias"), as datas são recalculadas para hoje. */
+export function periodoAtualizado(p: PeriodoEstado): PeriodoEstado {
+  if (!p.atalho) return p;
+  const [ini, fim] = intervaloAtalho(p.atalho, hojeSP());
+  return { ...p, ini, fim };
+}
+
 const campo = "h-9 rounded-md border border-input bg-background px-2.5 text-sm";
 
 export function PeriodoBarra({ valor, onChange, compIni, compFim }: { valor: PeriodoEstado; onChange: (p: PeriodoEstado) => void; compIni: string; compFim: string }) {

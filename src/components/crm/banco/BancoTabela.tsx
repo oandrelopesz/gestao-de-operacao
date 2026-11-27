@@ -24,6 +24,7 @@ import {
 import { linkWhatsapp } from "@/lib/crmWhatsapp";
 import { useAlturaAteOFimDaTela } from "@/lib/useAlturaAteOFimDaTela";
 import { cn } from "@/lib/utils";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 const POR_VEZ = 200;
 
@@ -181,7 +182,7 @@ export function BancoTabela({
   // A caixa termina no fim da tela: a barra de rolagem lateral fica à vista sem rolar a página até embaixo
   const caixa = useRef<HTMLDivElement>(null);
   const alturaMaxima = useAlturaAteOFimDaTela(caixa);
-  const [ordem, setOrdem] = useState<{ chave: string | null; direcao: "asc" | "desc" }>({ chave: null, direcao: "asc" });
+  const [ordem, setOrdem] = useEstadoF5<{ chave: string | null; direcao: "asc" | "desc" }>("bancoTabela.ordem", { chave: null, direcao: "asc" });
   const [limite, setLimite] = useState(POR_VEZ);
   useEffect(() => {
     setOrdem({ chave: null, direcao: "asc" });

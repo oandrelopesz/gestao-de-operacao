@@ -19,6 +19,7 @@ import { excluirUtms, guardarUtms, traduzErroUtm, type UtmGuardada } from "@/lib
 import { MensagemBusca } from "@/components/MensagemBusca";
 import { LinhaCopiar } from "./UtmPecas";
 import { SeletorCliente } from "./SeletorCliente";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 interface Props {
   utms: UtmGuardada[];
@@ -34,7 +35,7 @@ const SEM_CANAL = "__outro__";
 const nomeCanal = (id: string | null) => (id ? canalPorId(id)?.nome ?? id : "Outro");
 
 export function GuardadasUtm({ utms, clientes, carregando, clienteId, onAbrir, onGerarMais, onMudou }: Props) {
-  const [busca, setBusca] = useState("");
+  const [busca, setBusca] = useEstadoF5("guardadas.busca", "");
   const [adicionando, setAdicionando] = useState(false);
   const [paraExcluir, setParaExcluir] = useState<string[] | null>(null);
 

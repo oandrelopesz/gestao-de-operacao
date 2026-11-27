@@ -16,6 +16,7 @@ import { NavSecoes } from "@/components/NavSecoes";
 import { PaletaAbas } from "@/components/PaletaAbas";
 import { useAparencia } from "@/lib/aparencia";
 import { AtualizarAoVoltar } from "@/components/AtualizarAoVoltar";
+import { RestaurarRolagem } from "@/components/RestaurarRolagem";
 import { PlataformasProvider } from "@/lib/plataformas";
 import { warmAllCaches } from "@/lib/data";
 import { depoisDoLoad, emLotes, esperarOcioso, pausa } from "@/lib/aquecimento";
@@ -376,11 +377,12 @@ function AuthenticatedLayout({ session }: { session: any }) {
               <NotificationBell />
             </div>
           </header>}
-          <div key={`${telaMontada}#${recarga}`} className="p-4 lg:p-8 max-lg:pb-[calc(5.5rem+env(safe-area-inset-bottom))] page-enter">
+          <div key={`${telaMontada}#${recarga}`} data-pagina className="p-4 lg:p-8 max-lg:pb-[calc(5.5rem+env(safe-area-inset-bottom))] page-enter">
             <Outlet />
           </div>
           <MobileNav onMais={() => setIsSidebarOpen(true)} maisAberto={isSidebarOpen} novos={avisosNaoVistos.length} />
           <AtualizarAoVoltar onRecarregarPagina={recarregarPagina} />
+          <RestaurarRolagem />
           <PopupLembretes />
         </main>
       </div>

@@ -29,6 +29,7 @@ import { esperarOcioso } from "@/lib/aquecimento";
 import type { Tema } from "@/components/temas/TemasLista";
 import { TemasNotasDialog } from "@/components/notas/TemasNotas";
 import { MensagemBusca } from "@/components/MensagemBusca";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 export const Route = createFileRoute("/_authenticated/notas")({ component: NotasPage });
 
@@ -73,8 +74,8 @@ function NotasPage() {
   const [notas, setNotas] = useCachedState<Nota[] | null>("notas.lista", null);
   const [temas, setTemas] = useCachedState<Tema[]>("notas.temas", []);
   const [erro, setErro] = useState<string | null>(null);
-  const [filtro, setFiltro] = useState<string>(TODOS);
-  const [busca, setBusca] = useState("");
+  const [filtro, setFiltro] = useEstadoF5<string>("filtro", TODOS);
+  const [busca, setBusca] = useEstadoF5("busca", "");
   const [rapida, setRapida] = useState("");
   const [edicao, setEdicao] = useState<Edicao | null>(null);
   const original = useRef<Edicao | null>(null);

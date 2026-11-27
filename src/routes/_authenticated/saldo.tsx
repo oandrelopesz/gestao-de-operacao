@@ -69,6 +69,7 @@ import { useBusca } from "@/lib/useBusca";
 import { MensagemBusca } from "@/components/MensagemBusca";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { SaldoForaDoMonitor } from "@/components/saldo/SaldoForaDoMonitor";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 // ?aba=pausados|churn abre as contas de quem saiu do monitor; cliente_id e highlight vêm dos avisos de saldo
 export const Route = createFileRoute("/_authenticated/saldo")({
@@ -211,13 +212,13 @@ function SaldoAtivos() {
   const { nomes: plataformasDisponiveis } = usePlataformas();
   const [data, setData] = useCachedState<SaldoRow[]>(CACHE_KEYS.saldo, []);
   const [loading, setLoading] = useState(!hasCached(CACHE_KEYS.saldo));
-  const [filterAgencia, setFilterAgencia] = useState<string>("all");
-  const [filterPlataforma, setFilterPlataforma] = useState<string>("all");
-  const [filterStatus, setFilterStatus] = useState<string>("all");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [showPausados, setShowPausados] = useState(false);
-  const [showCartao, setShowCartao] = useState(true);
-  const [sortBy, setSortBy] = useState<string>("dias_restantes");
+  const [filterAgencia, setFilterAgencia] = useEstadoF5<string>("agencia", "all");
+  const [filterPlataforma, setFilterPlataforma] = useEstadoF5<string>("plataforma", "all");
+  const [filterStatus, setFilterStatus] = useEstadoF5<string>("status", "all");
+  const [searchQuery, setSearchQuery] = useEstadoF5("busca", "");
+  const [showPausados, setShowPausados] = useEstadoF5("pausados", false);
+  const [showCartao, setShowCartao] = useEstadoF5("cartao", true);
+  const [sortBy, setSortBy] = useEstadoF5<string>("ordem", "dias_restantes");
   const { cliente_id: searchClientId, highlight: searchHighlight } = Route.useSearch() as any;
 
   const [modalOpen, setModalOpen] = useState(false);

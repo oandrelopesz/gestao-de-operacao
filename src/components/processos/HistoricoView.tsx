@@ -13,6 +13,7 @@ import { fetchProcessos, fetchRoadmapsLigados, type Processo, type RoadmapLigado
 import { Trilha } from "./Trilha";
 import { useBusca } from "@/lib/useBusca";
 import { MensagemBusca } from "@/components/MensagemBusca";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 interface HistoricoViewProps {
   tipo: TipoProcesso;
@@ -40,8 +41,8 @@ export function HistoricoView({ tipo }: HistoricoViewProps) {
   const [processos, setProcessos] = useState<Processo[]>([]);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
-  const [busca, setBusca] = useState("");
-  const [periodo, setPeriodo] = useState<Periodo>("30dias");
+  const [busca, setBusca] = useEstadoF5("historico.busca", "");
+  const [periodo, setPeriodo] = useEstadoF5<Periodo>("historico.periodo", "30dias");
   const [selecionado, setSelecionado] = useState<Processo | null>(null);
   const [roadmaps, setRoadmaps] = useState<RoadmapLigado[]>([]);
 

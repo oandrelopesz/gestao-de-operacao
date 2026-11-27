@@ -23,6 +23,7 @@ import {
   arquivosDaPasta, conteudoDaPasta, contarPorCliente, dataDoCaminho, extensao, motivoRecusa, nomeOriginal, separarExtensao,
   tipoArquivo,
 } from "@/lib/centralRegras";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : "Erro inesperado.");
 
@@ -44,7 +45,7 @@ function useCarga<T>(fn: () => Promise<T>) {
 
 /** Grade de pastas (clientes) com busca tolerante e contagem de arquivos. */
 export function Pastas({ onAbrir, aba, onAba }: { onAbrir: (id: string) => void; aba: GrupoPasta; onAba: (a: GrupoPasta) => void }) {
-  const [busca, setBusca] = useState("");
+  const [busca, setBusca] = useEstadoF5("central.busca", "");
   const pastasQ = useCarga(fetchPastasTodas);
   const listaQ = useCarga(listarCentral);
   const todas = useMemo(() => pastasQ.dados ?? [], [pastasQ.dados]);

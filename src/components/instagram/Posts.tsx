@@ -12,6 +12,7 @@ import {
 import {
   cancelarPost, comentarDeNovo, excluirPost, removerPost, tentarDeNovo, urlDaMidia, type ContaInstagram, type PostInstagram,
 } from "@/lib/instagram";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 export const NA_FILA = ["agendado", "enviando", "processando", "publicando"];
 
@@ -136,7 +137,7 @@ export function ListaPosts({ posts, contaPorId, onEditar }: {
   contaPorId: Map<string, ContaInstagram>;
   onEditar: (p: PostInstagram) => void;
 }) {
-  const [conta, setConta] = useState(TODAS);
+  const [conta, setConta] = useEstadoF5("posts.conta", TODAS);
   // Na fila primeiro (o próximo no topo); depois os outros, do mais novo para o mais velho
   const ordenados = useMemo(() => {
     const naFila = (p: PostInstagram) => (NA_FILA.includes(p.status) ? 0 : 1);

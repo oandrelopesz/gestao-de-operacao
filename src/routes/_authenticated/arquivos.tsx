@@ -36,6 +36,7 @@ import { PdfViewer, PdfEditDialog, EnviarPdfsDialog, type PdfParaEnviar } from "
 import { IconeArquivo } from "@/components/pdfs/IconeArquivo";
 import { MensagemBusca } from "@/components/MensagemBusca";
 import { palavrasDaBusca } from "@/lib/search";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 // Aba "Arquivos" (antes "PDFs"; /pdfs redireciona para cá). Guarda documentos em geral, sem imagem nem vídeo.
 export const Route = createFileRoute("/_authenticated/arquivos")({
@@ -78,7 +79,7 @@ function PdfsPage() {
   const bib = biblioteca ?? VAZIA;
   const [loading, setLoading] = useState(biblioteca === null);
   const [erro, setErro] = useState<string | null>(null);
-  const [busca, setBusca] = useState("");
+  const [busca, setBusca] = useEstadoF5("busca", "");
   const [abertas, setAbertas] = useState<Set<string>>(new Set());
   const [envios, setEnvios] = useState<Envio[]>([]);
   /** Arquivos aguardando o popup de envio (nome, player e pasta) */

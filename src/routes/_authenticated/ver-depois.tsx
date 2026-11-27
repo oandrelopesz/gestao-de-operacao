@@ -23,6 +23,7 @@ import { toast } from "sonner";
 import { fetchTiposVerDepois, iconeDoTipo, TIPOS_VER_DEPOIS_PADRAO, TIPO_OUTRO, type TipoVerDepois } from "@/lib/verDepoisTipos";
 import { useBusca } from "@/lib/useBusca";
 import { MensagemBusca } from "@/components/MensagemBusca";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 export const Route = createFileRoute("/_authenticated/ver-depois")({
   component: VerDepoisPage,
@@ -88,9 +89,9 @@ function VerDepoisPage() {
   const [itens, setItens] = useCachedState<Item[]>(CACHE_KEYS.verDepois, []);
   const [loading, setLoading] = useState(!hasCached(CACHE_KEYS.verDepois));
   const [erro, setErro] = useState<string | null>(null);
-  const [busca, setBusca] = useState("");
-  const [filtroTipo, setFiltroTipo] = useState<string>("todos");
-  const [mostrarVistos, setMostrarVistos] = useState(false);
+  const [busca, setBusca] = useEstadoF5("busca", "");
+  const [filtroTipo, setFiltroTipo] = useEstadoF5<string>("tipo", "todos");
+  const [mostrarVistos, setMostrarVistos] = useEstadoF5("vistos", false);
   const [dialog, setDialog] = useState<{ item?: Item } | null>(null);
   const [toDelete, setToDelete] = useState<Item | null>(null);
   const [tipos, setTipos] = useState<TipoVerDepois[]>(() => getCached<TipoVerDepois[]>(CACHE_KEYS.verDepoisTipos) ?? TIPOS_VER_DEPOIS_PADRAO);

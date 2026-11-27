@@ -19,6 +19,7 @@ import {
 } from "@/lib/gmn";
 import { PerfilGaveta } from "@/components/gmn/PerfilGaveta";
 import { resumoAgenda } from "../../../supabase/functions/gmn/regras.ts";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 export const Route = createFileRoute("/_authenticated/gmn")({ component: GmnPage });
 
@@ -64,7 +65,7 @@ function GmnConteudo() {
   const [clientes, setClientes] = useState<ClienteOpcao[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
-  const [filtro, setFiltro] = useState<Filtro>("todos");
+  const [filtro, setFiltro] = useEstadoF5<Filtro>("filtro", "todos");
   const [abertoId, setAbertoId] = useState<string | null>(null);
   const [novo, setNovo] = useState<{ nome: string; cliente_id: string | null } | null>(null);
   const [criando, setCriando] = useState(false);

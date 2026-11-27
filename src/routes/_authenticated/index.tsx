@@ -88,6 +88,7 @@ import type { DonoDemanda } from "@/components/demandas/ClientePicker";
 import { montarCopiaDemanda, colunaDaCopia, proximaOrdem } from "@/lib/demandaCopia";
 import { useBusca } from "@/lib/useBusca";
 import { MensagemBusca } from "@/components/MensagemBusca";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 type ColumnDialogState =
   | { mode: "create"; title: string; hex: string; regra: RegraData; dias: number[] }
@@ -101,7 +102,7 @@ export const Route = createFileRoute("/_authenticated/")({
 
 function DemandasPage() {
   const { label: agenciaLabelOf } = useAgencias();
-  const [view, setView] = useState<"kanban" | "list">("kanban");
+  const [view, setView] = useEstadoF5<"kanban" | "list">("visao", "kanban");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [agendadasAberta, setAgendadasAberta] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -116,7 +117,7 @@ function DemandasPage() {
   const [columnDialog, setColumnDialog] = useState<ColumnDialogState | null>(null);
   const [columnConfirm, setColumnConfirm] = useState<ColumnConfirmState | null>(null);
   const [columnSaving, setColumnSaving] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchQuery, setSearchQuery] = useEstadoF5("busca", "");
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [deletingName, setDeletingName] = useState<string>("");
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
@@ -128,7 +129,7 @@ function DemandasPage() {
     const saved = window.localStorage.getItem("demandas_calendar_visible");
     return saved !== null ? JSON.parse(saved) : true;
   });
-  const [calendarMode, setCalendarMode] = useState<"7days" | "30days">("7days");
+  const [calendarMode, setCalendarMode] = useEstadoF5<"7days" | "30days">("calendario", "7days");
   const [popoverConfig, setPopoverConfig] = useState<{ id: string; x: number; y: number } | null>(null);
 
   const toggleCalendar = () => {

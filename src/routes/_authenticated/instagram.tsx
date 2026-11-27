@@ -16,14 +16,15 @@ import { ListaPosts, NA_FILA } from "@/components/instagram/Posts";
 import { supabase } from "@/integrations/supabase/client";
 import { useBusca } from "@/lib/useBusca";
 import { fetchContas, fetchPosts, sincronizarContas, type ContaInstagram, type PostInstagram } from "@/lib/instagram";
+import { useEstadoF5 } from "@/lib/estadoF5";
 
 export const Route = createFileRoute("/_authenticated/instagram")({ component: InstagramPage });
 
 function InstagramPage() {
   const [contas, setContas] = useState<ContaInstagram[] | null>(null);
   const [posts, setPosts] = useState<PostInstagram[] | null>(null);
-  const [aba, setAba] = useState("contas");
-  const [busca, setBusca] = useState("");
+  const [aba, setAba] = useEstadoF5("aba", "contas");
+  const [busca, setBusca] = useEstadoF5("busca", "");
   const [postar, setPostar] = useState<{ conta: ContaInstagram; edicao?: PostInstagram[] } | null>(null);
   const [gerenciar, setGerenciar] = useState(false);
   const [sincronizando, setSincronizando] = useState(false);
