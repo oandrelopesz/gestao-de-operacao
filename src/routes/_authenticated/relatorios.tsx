@@ -253,7 +253,7 @@ function RelatoriosPage() {
 
       <div ref={grade} className="grid grid-cols-1 gap-4 lg:grid-cols-[360px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
         <div className="flex min-h-0 flex-col gap-3">
-          <div className="shrink-0 space-y-2 rounded-lg border bg-card/40 p-2.5">
+          <div className="shrink-0 space-y-2 rounded-lg border bg-card p-2.5">
             <Button variant="outline" className="w-full px-2" disabled={alvo.length === 0} onClick={() => setDlgSemana(true)}>
               <ListChecks className="mr-1.5 h-4 w-4 shrink-0" /><span className="truncate">Preencher semana</span>
               {faltam.length > 0 && <span className="ml-1.5 rounded bg-amber-500/20 px-1.5 text-xs text-amber-700 dark:text-amber-300">{faltam.length}</span>}
@@ -281,7 +281,7 @@ function RelatoriosPage() {
           <select className="h-9 shrink-0 rounded-md border border-input bg-background px-2.5 text-sm" aria-label="Ordenar clientes" value={ordem} onChange={(e) => setOrdem(e.target.value as keyof typeof ORDENS)}>
             {Object.entries(ORDENS).map(([k, v]) => <option key={k} value={k}>Ordenar: {v}</option>)}
           </select>
-          <div className="min-h-0 divide-y overflow-y-auto rounded-lg border">
+          <div className="min-h-0 divide-y overflow-y-auto rounded-lg border bg-card">
             {!carregou && <p className="p-4 text-sm text-muted-foreground">Carregando...</p>}
             {carregou && lista.length === 0 && <p className="p-4 text-sm text-muted-foreground">Nenhum cliente.</p>}
             {lista.map((c) => {

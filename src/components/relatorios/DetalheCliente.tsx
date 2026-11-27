@@ -151,12 +151,12 @@ export function DetalheCliente({ cliente, agencia, contas, templates, uso, seman
       </div>
 
       {minhas.length > 0 && (
-        <div className="rounded-lg border p-3">
+        <div className="rounded-lg border bg-card p-3">
           <CamposSemana key={`${cliente.id}|${semanaRef}|${versaoSemana}`} id={`det-${cliente.id}`} semana={semana} semanaRef={semanaRef} ligadas={ligadas as Rede[]} onSalvar={onSalvarSemana} melhorar={melhorar} />
         </div>
       )}
 
-      <div className="rounded-lg border">
+      <div className="rounded-lg border bg-card">
         <div className="flex flex-wrap items-center gap-2 border-b p-2">
           {(["previa", "metricas"] as const).map((a) => (
             <button key={a} type="button" onClick={() => setAba(a)} className={cn("rounded-md px-3 py-1 text-sm", aba === a ? "bg-primary/10 font-medium" : "text-muted-foreground hover:bg-muted")}>{a === "previa" ? "Prévia do relatório" : "Métricas do período"}</button>
