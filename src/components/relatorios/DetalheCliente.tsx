@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, CheckCircle2, Copy, ListChecks, Settings, Upload, Wand2 } from "lucide-react";
+import { AlertTriangle, Check, Copy, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -46,6 +46,8 @@ export async function buscarLinhas(contas: ContaRel[], p: PeriodoRel): Promise<L
 }
 
 /** Dia e hora locais (o banco guarda UTC: cortar o texto erraria o dia depois das 21 h). */
+/** Conta sem envio do script ou da sincronização há mais de 36 h (a rotina roda todo dia às 5 h e às 6 h). */
+const semDados = (c: ContaRel) => !c.ultimo_envio || Date.now() - new Date(c.ultimo_envio).getTime() > 36 * 3600e3;
 export const quando = (iso: string | null) => (iso ? `${dd(new Date(iso).toLocaleDateString("sv-SE"))} às ${new Date(iso).getHours()} h` : "");
 
 export function DetalheCliente({ cliente, agencia, contas, templates, uso, semana, semanaRef, periodo, gerado, versaoDados, versaoSemana, onConfig, onImportar, onSalvarSemana, onSalvarTexto }: {
@@ -128,31 +130,29 @@ export function DetalheCliente({ cliente, agencia, contas, templates, uso, seman
 
   return (
     <div className="min-w-0 space-y-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <h2 className="text-lg font-semibold">{cliente.nome}</h2>
-        <Badge variant="secondary">{agencia}</Badge>
-        <Button size="sm" variant="outline" className="ml-auto" onClick={onConfig}><Settings className="mr-1.5 h-4 w-4" />Configurações</Button>
-      </div>
-
-      {minhas.length ? (
-        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-          {minhas.map((c) => (
-            <div key={c.id} className="rounded-lg border p-3">
-              <div className="flex items-center gap-2 text-sm font-medium"><Logo rede={c.plataforma} size={20} />{NOME_REDE[c.plataforma]}</div>
-              <p className="mt-1.5 truncate text-sm">{c.conta_nome}</p>
-              <p className="truncate text-xs text-muted-foreground">{c.conta_id}{c.grupo ? ` · ${c.grupo}` : ""}</p>
-              <p className="mt-1.5 flex items-center gap-1 truncate text-xs text-muted-foreground"><ListChecks className="h-3.5 w-3.5 shrink-0" />Métricas: {templates.find((t) => t.id === uso[cliente.id]?.[c.plataforma])?.nome ?? "nenhum template"}</p>
-              <div className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
-                {c.plataforma === "google"
-                  ? <><CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />Automático (script){c.ultimo_envio ? ` · último envio ${quando(c.ultimo_envio)}` : " · sem envio ainda"}</>
-                  : <><Upload className="h-3.5 w-3.5" />CSV · <button type="button" className="underline" onClick={() => onImportar(c.plataforma as "meta" | "tiktok")}>importar</button></>}
-              </div>
-            </div>
-          ))}
+      <div className="space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-lg font-semibold">{cliente.nome}</h2>
+          <Badge variant="secondary">{agencia}</Badge>
         </div>
-      ) : (
-        <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Nenhuma conta ligada a este cliente. Ligue em Configurações.</p>
-      )}
+        {minhas.length ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+            {minhas.map((c) => <span key={c.id} className="inline-flex min-w-0 max-w-[16rem] items-center gap-1" title={`${NOME_REDE[c.plataforma]} · ${c.conta_id}`}><Logo rede={c.plataforma} size={14} /><span className="truncate">{c.conta_nome}</span></span>)}
+            <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={onConfig}>Editar contas</button>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">Nenhuma conta ligada a este cliente. <button type="button" className="underline underline-offset-2 hover:text-foreground" onClick={onConfig}>Ligar contas</button></p>
+        )}
+        {minhas.filter(semDados).map((c) => (
+          <p key={c.id} className="flex items-start gap-1 text-xs text-amber-700 dark:text-amber-400">
+            <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" />
+            <span>
+              {NOME_REDE[c.plataforma]} sem dados novos {c.ultimo_envio ? `desde ${quando(c.ultimo_envio)}` : "ainda"}
+              {c.plataforma === "google" ? " · confira o script" : <> · <button type="button" className="underline" onClick={() => onImportar(c.plataforma as "meta" | "tiktok")}>importar CSV</button></>}
+            </span>
+          </p>
+        ))}
+      </div>
 
       {minhas.length > 0 && (
         <div className="rounded-lg border p-3">

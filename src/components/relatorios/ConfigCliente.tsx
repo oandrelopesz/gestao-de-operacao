@@ -47,7 +47,7 @@ export function ConfigCliente({ aberto, onFechar, cliente, contas, clientes, onS
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             {onVoltar && <button type="button" onClick={onVoltar} aria-label="Voltar para a lista de clientes" title="Voltar para a lista" className="rounded-md border p-1 hover:bg-muted"><ArrowLeft className="h-4 w-4" /></button>}
-            Configurações · {cliente.nome}
+            Contas · {cliente.nome}
           </DialogTitle>
           <DialogDescription>Escolha a conta de cada plataforma. Fica salvo e vale para sempre.</DialogDescription>
         </DialogHeader>
