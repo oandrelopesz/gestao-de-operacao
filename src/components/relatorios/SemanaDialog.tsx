@@ -38,6 +38,11 @@ export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, mostrar
   const [ajustes, setAjustes] = useState<{ rede: Rede; valor: string }[]>(
     atual?.ajustes?.length ? atual.ajustes.map((a) => ({ rede: a.rede, valor: String(a.valor) })) : [{ rede: ligadas[0] ?? "google", valor: "" }],
   );
+  // Quase nunca usados: ficam recolhidos em links até ter algo salvo ou o André clicar.
+  const [verAcoes, setVerAcoes] = useState(!!atual?.acoes?.length);
+  const [verAjustes, setVerAjustes] = useState(!!atual?.ajustes?.length);
+  const ajustesAbertos = mostrarAjustes && verAjustes;
+  const link = "text-sm text-muted-foreground underline-offset-2 hover:text-foreground hover:underline";
 
   const [sugestaoLocal, setSugestao] = useState<SugestaoSemana | null>(null);
   const sugestao = sugestaoLocal ?? sugestaoExterna ?? null;
@@ -92,12 +97,14 @@ export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, mostrar
           />
         )}
       </div>
-      <div className={cn("grid gap-4", mostrarAjustes && "sm:grid-cols-2")}>
+      {(verAcoes || ajustesAbertos) && (
+      <div className={cn("grid gap-4", verAcoes && ajustesAbertos && "sm:grid-cols-2")}>
+        {verAcoes && (
         <div className="space-y-1.5">
           <Label className="block">Ações urgentes (opcional)</Label>
           {acoes.map((a, i) => (
             <div key={i} className="flex gap-1.5">
-              <Input value={a} placeholder="Ex.: repor saldo do Google" aria-label={`Ação urgente ${i + 1}`} onChange={(e) => setAcoes(acoes.map((x, j) => (j === i ? e.target.value : x)))} onBlur={() => salvar()} />
+              <Input value={a} autoFocus={i === 0 && !atual?.acoes?.length} placeholder="Ex.: repor saldo do Google" aria-label={`Ação urgente ${i + 1}`} onChange={(e) => setAcoes(acoes.map((x, j) => (j === i ? e.target.value : x)))} onBlur={() => salvar()} />
               {acoes.length > 1 && (
                 <Button type="button" size="icon" variant="ghost" className="shrink-0" aria-label="Remover ação" onClick={() => { const n = acoes.filter((_, j) => j !== i); setAcoes(n); void salvar(descricao, n, ajustes); }}><X className="h-4 w-4" /></Button>
               )}
@@ -105,7 +112,8 @@ export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, mostrar
           ))}
           <Button type="button" size="sm" variant="outline" onClick={() => setAcoes([...acoes, ""])}><Plus className="mr-1 h-4 w-4" />Adicionar ação</Button>
         </div>
-        {mostrarAjustes && (
+        )}
+        {ajustesAbertos && (
           <div className="space-y-1.5">
             <Label className="block">Ajustar números</Label>
             {ajustes.map((a, i) => (
@@ -117,7 +125,7 @@ export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, mostrar
                   {REDES.filter((r) => ligadas.includes(r) || r === a.rede).map((r) => <option key={r} value={r}>{rotuloAjuste(r)}</option>)}
                 </select>
                 <Input
-                  className="w-20 shrink-0" inputMode="decimal" placeholder="6" aria-label="Valor corrigido" value={a.valor}
+                  className="w-20 shrink-0" inputMode="decimal" placeholder="6" aria-label="Valor corrigido" value={a.valor} autoFocus={i === 0 && !atual?.ajustes?.length}
                   onChange={(e) => setAjustes(ajustes.map((x, j) => (j === i ? { ...x, valor: e.target.value } : x)))} onBlur={() => salvar()}
                 />
                 {ajustes.length > 1 && (
@@ -129,6 +137,13 @@ export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, mostrar
           </div>
         )}
       </div>
+      )}
+      {(!verAcoes || (mostrarAjustes && !verAjustes)) && (
+        <div className="flex flex-wrap gap-x-4 gap-y-1">
+          {!verAcoes && <button type="button" className={link} onClick={() => setVerAcoes(true)}>+ ação urgente</button>}
+          {mostrarAjustes && !verAjustes && <button type="button" className={link} onClick={() => setVerAjustes(true)}>+ ajustar número</button>}
+        </div>
+      )}
       {mostrarAjustes && ajustes.filter((a) => a.valor.trim() && Number.isFinite(numeroDe(a.valor))).map((a, i) => (
         <p key={i} className="flex items-center gap-1.5 text-xs text-muted-foreground"><Check className="h-3.5 w-3.5 text-emerald-500" />Ajuste aplicado: {rotuloAjuste(a.rede)} para {a.valor} (custo por resultado e resumo são recalculados)</p>
       ))}
