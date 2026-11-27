@@ -21,7 +21,7 @@ import {
   atualizarContasMeta, enfileirarGravacoes, listarGravacoes, sincronizarMeta, listarClientes, listarContas, listarGerados, listarOcultos, listarSemanas, listarTemplates, listarUso, salvarGerado, salvarSemana, ultimoEnvioGoogle,
   type ClienteRel, type ContaRel, type GeradoRel, type GravacaoRel, type SemanaRel, type TemplateRel, type UsoRel,
 } from "@/lib/relatoriosApi";
-import { gerarRelatorio } from "@/lib/relatoriosFormato";
+import { gerarRelatorio, marcaNumeros } from "@/lib/relatoriosFormato";
 import { montarEntrada } from "@/lib/relatoriosMontar";
 import { montarNotas } from "@/lib/relatoriosNota";
 import { comparativo, hojeSP, segundaDe } from "@/lib/relatoriosPeriodo";
@@ -165,6 +165,7 @@ function RelatoriosPage() {
         const linhas = await buscarLinhas(minhas, per);
         const entrada = montarEntrada(argsDoCliente({ cliente: c, contas, templates, uso, linhas, periodo: per, semana: semanas[c.id], semanaRef }));
         if ("erro" in entrada) { erros.push(entrada.erro); continue; }
+        if (entrada.recomendacoes?.length && semanas[c.id]?.marca !== marcaNumeros(entrada)) { erros.push(`${c.nome}: recomendações feitas com outros números, refaça`); continue; }
         await salvarGerado({ cliente_id: c.id, texto: gerarRelatorio(entrada), ini: per.ini, fim: per.fim, plataformas: entrada.plataformas.map((p) => p.rede) });
         feitos++;
       } catch (e) {
@@ -201,7 +202,8 @@ function RelatoriosPage() {
   const contextoDe = async (c: ClienteRel) => {
     const minhas = REDES.flatMap((r) => contas.filter((x) => x.cliente_id === c.id && x.plataforma === r));
     const entrada = montarEntrada(argsDoCliente({ cliente: c, contas, templates, uso, linhas: await buscarLinhas(minhas, per), periodo: per, semana: semanas[c.id], semanaRef }));
-    return "erro" in entrada ? "" : gerarRelatorio({ ...entrada, acoes: [], recomendacoes: undefined, fechamento: undefined });
+    if ("erro" in entrada) return { texto: "", marca: "" };
+    return { texto: gerarRelatorio({ ...entrada, acoes: [], recomendacoes: undefined, fechamento: undefined }), marca: marcaNumeros(entrada) };
   };
 
   const estado = (c: ClienteRel): { rotulo: string; cls: string; Icone: LucideIcon } => {

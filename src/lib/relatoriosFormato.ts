@@ -140,3 +140,15 @@ export function gerarRelatorio(e: EntradaRelatorio): string {
   if (acoes.length && e.fechamento?.trim()) out.push("", e.fechamento.trim());
   return out.join("\n");
 }
+
+/**
+ * Marca dos números do relatório: o texto sem contexto da semana, ações e recomendações, resumido (FNV-1a).
+ * Muda quando um sync, um ajuste, o template de métricas ou o período mudam os números.
+ * Guardada junto das recomendações da IA: se a marca atual for outra, elas citam números velhos.
+ */
+export function marcaNumeros(e: EntradaRelatorio): string {
+  const t = gerarRelatorio({ ...e, semana: "", acoes: [], recomendacoes: undefined, fechamento: undefined });
+  let h = 0x811c9dc5;
+  for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+}

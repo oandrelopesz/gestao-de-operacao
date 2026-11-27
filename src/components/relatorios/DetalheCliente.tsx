@@ -7,7 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { METRICAS, NOME_REDE, REDES, calcular, formatar, textoVariacao, variacao, type Linha, type Rede } from "@/lib/relatoriosCalculo";
 import { SugestaoIA } from "./SugestaoIA";
 import { linhasDaConta, recomendarProximos, type ClienteRel, type ContaRel, type GeradoRel, type SemanaRel, type TemplateRel, type UsoRel } from "@/lib/relatoriosApi";
-import { gerarRelatorio } from "@/lib/relatoriosFormato";
+import { gerarRelatorio, marcaNumeros } from "@/lib/relatoriosFormato";
 import { montarEntrada, type ArgsMontar } from "@/lib/relatoriosMontar";
 import { dd } from "@/lib/relatoriosPeriodo";
 import { cn } from "@/lib/utils";
@@ -93,30 +93,34 @@ export function DetalheCliente({ cliente, agencia, contas, templates, uso, seman
   };
 
   // Recomendações e frase final por IA: cruzam o relatório (sem o fecho), o texto da semana e as ações pedidas.
-  const [sugRec, setSugRec] = useState<{ proximos: string[]; fechamento: string } | null>(null);
+  // `marca`: números em que a IA se baseou (marcaNumeros na hora da geração); editar a sugestão não troca a marca.
+  const [sugRec, setSugRec] = useState<{ proximos: string[]; fechamento: string; marca?: string | null } | null>(null);
   const [pensando, setPensando] = useState(false);
   useEffect(() => { setSugRec(null); }, [cliente.id, ini, fim]);
   const semanaAtual: SemanaRel = semana && semana.semana === semanaRef ? semana : { semana: semanaRef, descricao: "", acoes: [], ajustes: [] };
   const temRec = !!semanaAtual.recomendacoes?.length;
+  // Recomendações feitas com outros números (sync depois, ajuste, template ou período): não deixam copiar.
+  const recVelha = temRec && !carregando && !("erro" in entrada) && semanaAtual.marca !== marcaNumeros(entrada);
   const gerarRec = async () => {
     if ("erro" in entrada) return;
     setPensando(true);
     try {
       const base = gerarRelatorio({ ...entrada, acoes: [], recomendacoes: undefined, fechamento: undefined });
-      setSugRec(await recomendarProximos(base, semanaAtual.descricao, semanaAtual.acoes));
+      const marca = marcaNumeros(entrada);
+      setSugRec({ ...(await recomendarProximos(base, semanaAtual.descricao, semanaAtual.acoes)), marca });
     } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível gerar as recomendações."); }
     finally { setPensando(false); }
   };
-  const guardarRec = async (r: { proximos: string[]; fechamento: string } | null) => {
+  const guardarRec = async (r: { proximos: string[]; fechamento: string; marca?: string | null } | null) => {
     try {
-      await onSalvarSemana({ ...semanaAtual, recomendacoes: r?.proximos ?? [], fechamento: r?.fechamento ?? "" });
+      await onSalvarSemana({ ...semanaAtual, recomendacoes: r?.proximos ?? [], fechamento: r?.fechamento ?? "", marca: r?.marca ?? null });
       setSugRec(null);
       toast.success(r ? "Recomendações salvas." : "Recomendações removidas.", { description: doGerado ? "Gere o relatório de novo para elas entrarem no texto já gerado." : undefined });
     } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível salvar."); }
   };
 
   const copiar = async () => {
-    if (!texto) return;
+    if (!texto || recVelha) return;
     try { await navigator.clipboard.writeText(texto); }
     catch { const a = document.createElement("textarea"); a.value = texto; document.body.appendChild(a); a.select(); document.execCommand("copy"); a.remove(); }
     setCopiado(true); setTimeout(() => setCopiado(false), 2000);
@@ -167,18 +171,25 @@ export function DetalheCliente({ cliente, agencia, contas, templates, uso, seman
               <Wand2 className="mr-1.5 h-4 w-4" />{pensando ? "Pensando..." : temRec ? "Refazer recomendações com IA" : "Recomendações com IA"}
             </Button>
           )}
-          <Button size="sm" variant="outline" className={cn(!(minhas.length > 0 && !carregando && !("erro" in entrada)) && "ml-auto")} disabled={!texto || carregando} onClick={copiar}>{copiado ? <><Check className="mr-1.5 h-4 w-4 text-emerald-500" />Copiado</> : <><Copy className="mr-1.5 h-4 w-4" />Copiar para WhatsApp</>}</Button>
+          <Button size="sm" variant="outline" className={cn(!(minhas.length > 0 && !carregando && !("erro" in entrada)) && "ml-auto")} disabled={!texto || carregando || recVelha} title={recVelha ? "Refaça as recomendações: os números mudaram" : undefined} onClick={copiar}>{copiado ? <><Check className="mr-1.5 h-4 w-4 text-emerald-500" />Copiado</> : <><Copy className="mr-1.5 h-4 w-4" />Copiar para WhatsApp</>}</Button>
         </div>
         {sugRec && (
           <div className="m-3">
             <SugestaoIA
-              titulo="Sugestão da IA: Recomendações e Próximos Passos" valor={sugRec} onMudar={(v) => setSugRec({ proximos: v.proximos ?? [], fechamento: v.fechamento ?? "" })}
-              onAprovar={(v) => guardarRec({ proximos: v.proximos ?? [], fechamento: v.fechamento ?? "" })} onDescartar={() => setSugRec(null)} ocupado={pensando} onOutra={gerarRec}
+              titulo="Sugestão da IA: Recomendações e Próximos Passos" valor={sugRec} onMudar={(v) => setSugRec({ proximos: v.proximos ?? [], fechamento: v.fechamento ?? "", marca: sugRec.marca })}
+              onAprovar={(v) => guardarRec({ proximos: v.proximos ?? [], fechamento: v.fechamento ?? "", marca: sugRec.marca })} onDescartar={() => setSugRec(null)} ocupado={pensando} onOutra={gerarRec}
             />
           </div>
         )}
-        {temRec && !sugRec && (
-          <p className="px-3 pt-2 text-xs text-muted-foreground">Recomendações da IA em uso no relatório. <button type="button" className="underline" onClick={() => setSugRec({ proximos: semanaAtual.recomendacoes ?? [], fechamento: semanaAtual.fechamento ?? "" })}>Editar</button> · <button type="button" className="underline" onClick={() => guardarRec(null)}>Remover e voltar às ações digitadas</button></p>
+        {recVelha && !sugRec && (
+          <div role="alert" className="m-3 rounded-md border border-amber-500/50 bg-amber-500/10 p-3 text-sm">
+            <p className="font-medium text-amber-700 dark:text-amber-300">Recomendações feitas com outros números</p>
+            <p className="mt-1 text-muted-foreground">Os números mudaram depois que a IA escreveu as recomendações (sincronização, ajuste, métricas ou período). O "Copiar para WhatsApp" fica bloqueado até você refazer.</p>
+            <Button size="sm" className="mt-2" disabled={pensando} onClick={gerarRec}><Wand2 className="mr-1.5 h-4 w-4" />{pensando ? "Pensando..." : "Refazer recomendações com IA"}</Button>
+          </div>
+        )}
+        {temRec && !sugRec && !recVelha && (
+          <p className="px-3 pt-2 text-xs text-muted-foreground">Recomendações da IA em uso no relatório. <button type="button" className="underline" onClick={() => setSugRec({ proximos: semanaAtual.recomendacoes ?? [], fechamento: semanaAtual.fechamento ?? "", marca: semanaAtual.marca })}>Editar</button> · <button type="button" className="underline" onClick={() => guardarRec(null)}>Remover e voltar às ações digitadas</button></p>
         )}
         {minhas.length === 0 ? (
           <p className="p-4 text-sm text-muted-foreground">Ligue uma conta para ver a prévia.</p>

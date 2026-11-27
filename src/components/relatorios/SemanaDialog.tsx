@@ -51,7 +51,7 @@ export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, mostrar
     finally { setMelhorando(false); }
   };
 
-  const salvar = async (d = descricao, a = acoes, aj = ajustes, rec?: { proximos: string[]; fechamento: string }) => {
+  const salvar = async (d = descricao, a = acoes, aj = ajustes, rec?: { proximos: string[]; fechamento: string; marca?: string | null }) => {
     const novo = {
       descricao: d,
       acoes: a.map((x) => x.trim()).filter(Boolean),
@@ -60,7 +60,7 @@ export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, mostrar
     // Há uma linha por cliente no banco: sair do campo sem mudar nada, olhando outro período, apagaria a semana salva.
     const salvo = { descricao: atual?.descricao ?? "", acoes: atual?.acoes ?? [], ajustes: (atual?.ajustes ?? []).map((x) => ({ rede: x.rede, valor: x.valor })) };
     if (!rec && JSON.stringify(novo) === JSON.stringify(salvo)) return;
-    await onSalvar({ semana: semanaRef, ...novo, recomendacoes: rec ? rec.proximos : atual?.recomendacoes ?? [], fechamento: rec ? rec.fechamento : atual?.fechamento ?? "" });
+    await onSalvar({ semana: semanaRef, ...novo, recomendacoes: rec ? rec.proximos : atual?.recomendacoes ?? [], fechamento: rec ? rec.fechamento : atual?.fechamento ?? "", marca: rec ? rec.marca ?? null : atual?.marca ?? null });
   };
 
   return (
@@ -86,7 +86,7 @@ export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, mostrar
             onAprovar={(v) => {
               const d = v.texto ?? descricao;
               setDescricao(d);
-              void salvar(d, acoes, ajustes, v.proximos ? { proximos: v.proximos, fechamento: v.fechamento ?? "" } : undefined);
+              void salvar(d, acoes, ajustes, v.proximos ? { proximos: v.proximos, fechamento: v.fechamento ?? "", marca: sugestao.marca } : undefined);
               fecharSugestao();
             }}
           />
@@ -139,7 +139,7 @@ export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, mostrar
 /* Semana de cada cliente: preenche tudo de uma vez, sem abrir cliente por cliente. */
 export function SemanaDialog({ aberto, onFechar, alvo, contas, semanas, semanaRef, agLabel, agencias, contextoDe, onSalvar }: {
   aberto: boolean; onFechar: () => void; alvo: ClienteRel[]; contas: ContaRel[]; semanas: Record<string, SemanaRel>; semanaRef: string;
-  agLabel: (c: ClienteRel) => string; agencias: string[]; contextoDe: (c: ClienteRel) => Promise<string>; onSalvar: (clienteId: string, s: SemanaRel) => Promise<void>;
+  agLabel: (c: ClienteRel) => string; agencias: string[]; contextoDe: (c: ClienteRel) => Promise<{ texto: string; marca: string }>; onSalvar: (clienteId: string, s: SemanaRel) => Promise<void>;
 }) {
   const { meta } = useAgencias();
   const [ag, setAg] = useState("Todas");
@@ -162,8 +162,9 @@ export function SemanaDialog({ aberto, onFechar, alvo, contas, semanas, semanaRe
     const worker = async () => {
       for (let c = fila.shift(); c; c = fila.shift()) {
         try {
-          const novo = await gerarSemanaIA(semanas[c.id].descricao, await contextoDe(c), semanas[c.id].acoes);
-          setSugs((m) => ({ ...m, [c.id]: novo }));
+          const ctx = await contextoDe(c);
+          const novo = await gerarSemanaIA(semanas[c.id].descricao, ctx.texto, semanas[c.id].acoes);
+          setSugs((m) => ({ ...m, [c.id]: { ...novo, marca: ctx.marca } }));
         } catch (e) { erros.push(`${c.nome}: ${e instanceof Error ? e.message : "falhou"}`); }
         setProgresso({ feitos: ++feitos, total });
       }
@@ -176,7 +177,7 @@ export function SemanaDialog({ aberto, onFechar, alvo, contas, semanas, semanaRe
   const aprovarTodas = () => {
     for (const c of lista) {
       const novo = sugs[c.id];
-      if (novo !== undefined) void onSalvar(c.id, { ...semanas[c.id], semana: semanaRef, descricao: novo.texto?.trim() || semanas[c.id].descricao, recomendacoes: novo.proximos?.map((p) => p.trim()).filter(Boolean) ?? semanas[c.id].recomendacoes, fechamento: novo.fechamento?.trim() ?? semanas[c.id].fechamento });
+      if (novo !== undefined) void onSalvar(c.id, { ...semanas[c.id], semana: semanaRef, descricao: novo.texto?.trim() || semanas[c.id].descricao, recomendacoes: novo.proximos?.map((p) => p.trim()).filter(Boolean) ?? semanas[c.id].recomendacoes, fechamento: novo.fechamento?.trim() ?? semanas[c.id].fechamento, marca: novo.proximos ? novo.marca ?? null : semanas[c.id].marca });
     }
     setSugs((m) => { const n = { ...m }; for (const c of lista) delete n[c.id]; return n; });
     setVersao((v) => v + 1); // CamposSemana guarda o texto em estado local: remonta para mostrar o aprovado

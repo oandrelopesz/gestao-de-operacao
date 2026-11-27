@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { gerarRelatorio } from "./relatoriosFormato.ts";
+import { gerarRelatorio, marcaNumeros } from "./relatoriosFormato.ts";
 
 const base = {
   cliente: "Cliente Teste", ini: "2026-11-18", fim: "2026-11-24", compIni: "2026-11-11", compFim: "2026-11-17",
@@ -124,4 +124,13 @@ test("os números do relatório não mudam com recomendações da IA: só a seç
   const antes = (t: string) => t.split("🧭 Recomendações e Próximos Passos")[0];
   assert.equal(antes(com), antes(sem)); // tudo acima da seção é idêntico: métricas, variações, resumo
   assert.notEqual(com, sem);
+});
+
+test("marca dos números: muda com os números, não com contexto, ações ou recomendações", () => {
+  const plataformas = [{ rede: "meta" as const, metricas: ["Resultado", "Investimento"], campanhas: [{ nome: "C", atual: { investimento: 243.4, resultados: 30, resultado_tipo: 1 }, anterior: { investimento: 200, resultados: 35, resultado_tipo: 1 } }] }];
+  const m = marcaNumeros({ ...base, plataformas });
+  assert.equal(marcaNumeros({ ...base, plataformas, semana: "Outro texto", acoes: ["Outra ação"], recomendacoes: ["Rec"], fechamento: "Fim" }), m);
+  const outro = [{ ...plataformas[0], campanhas: [{ ...plataformas[0].campanhas[0], atual: { investimento: 243.4, resultados: 35, resultado_tipo: 1 } }] }];
+  assert.notEqual(marcaNumeros({ ...base, plataformas: outro }), m); // sync trouxe outro número
+  assert.notEqual(marcaNumeros({ ...base, plataformas, fim: "2026-11-25" }), m); // outro período
 });
