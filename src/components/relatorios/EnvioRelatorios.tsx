@@ -49,6 +49,9 @@ export function EnvioRelatorios({ clientes, gerados, agencias, agLabel, hexDe }:
         ))}
         <div className="ml-auto flex items-center gap-2">
           <span className="text-xs text-muted-foreground">{lista.length} {lista.length === 1 ? "relatório" : "relatórios"} de hoje</span>
+          <Button type="button" variant="outline" onClick={() => setSequencia(true)}>
+            <ListOrdered className="mr-1.5 h-4 w-4" />Sequência
+          </Button>
           <Button disabled title="Envio pela Evolution ainda não ligado">
             <Send className="mr-1.5 h-4 w-4" />Enviar todos
           </Button>
