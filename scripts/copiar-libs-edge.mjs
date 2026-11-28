@@ -5,7 +5,7 @@ import { copyFileSync, mkdirSync } from "node:fs";
 
 const LIBS = [
   "bancoLeads", "crmAgenda", "crmColunas", "crmFormato", "crmMovimento", "crmPontos", "crmTentativas", "crmTipos",
-  "planilhaCrm",
+  "planilhaCrm", "relatoriosEnvioBlocos",
 ];
 mkdirSync("supabase/functions/_shared", { recursive: true });
 for (const n of LIBS) copyFileSync(`src/lib/${n}.ts`, `supabase/functions/_shared/${n}.ts`);
