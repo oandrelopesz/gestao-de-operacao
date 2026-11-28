@@ -182,8 +182,7 @@ async function fechar(sb: any, ag: any) {
   const texto = `📬 Envio agendado: ${ok} de ${ag.clientes.length} enviados.` + (ruins.length ? `
 
 Não saíram:
-` + ruins.map((x: any) => `- ${nome.get(x.id) ?? x.id}: ${x.l ? `${x.l.status}${x.l.erro ? ` (${x.l.erro})` : ""}` : "sem resultado"}`).join("
-") : "");
+` + ruins.map((x: any) => `- ${nome.get(x.id) ?? x.id}: ${x.l ? `${x.l.status}${x.l.erro ? ` (${x.l.erro})` : ""}` : "sem resultado"}`).join("\n") : "");
   // IA falhou na geração: o relatório saiu sem a seção de recomendações
   const { data: gs } = await sb.from("relatorios_gerados").select("cliente_id, texto").in("cliente_id", ag.clientes);
   const semRec = (gs ?? []).filter((g: any) => ult.get(g.cliente_id)?.status === "enviado" && !String(g.texto).includes("Recomendações")).map((g: any) => nome.get(g.cliente_id) ?? g.cliente_id);
@@ -191,7 +190,12 @@ Não saíram:
 
 Enviados sem recomendações (IA falhou): ${semRec.join(", ")}` : "";
   const jid = Deno.env.get("ENVIO_RESUMO_JID") || lista("ENVIO_TESTE_JIDS").find((j) => j.endsWith("@g.us"));
-  if (jid) await mandar(jid, { tipo: "texto", texto: texto + aviso }).catch((e) => console.error("resumo", e?.message || e));
+  // Instância própria do resumo ("André Lopes - API"), para não sair pelo número que envia aos clientes; sem ela, usa a de sempre.
+  const inst = Deno.env.get("RESUMO_INSTANCE"), chave = Deno.env.get("RESUMO_INSTANCE_KEY");
+  if (jid && inst && chave) {
+    const r = await fetch(`${Deno.env.get("EVOLUTION_URL")}/message/sendText/${encodeURIComponent(inst)}`, { method: "POST", headers: { apikey: chave, "Content-Type": "application/json" }, body: JSON.stringify({ number: jid, text: texto + aviso }) }).catch((e) => e);
+    if (!(r instanceof Response) || !r.ok) console.error("resumo", r instanceof Response ? r.status : r?.message);
+  } else if (jid) await mandar(jid, { tipo: "texto", texto: texto + aviso }).catch((e) => console.error("resumo", e?.message || e));
 }
 
 Deno.serve(async (req) => {
