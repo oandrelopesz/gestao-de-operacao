@@ -216,7 +216,7 @@ export async function sincronizarMeta(periodos: [string, string][]): Promise<{ c
         const linhasBanco = await linhasDaConta(c.id, periodos.map((p) => p[0]).sort()[0], periodos.map((p) => p[1]).sort().at(-1)!);
         const dif = periodos.flatMap(([ini, fim]) => divergencias(somarBanco(linhasBanco, ini, fim), r.periodos?.[`${ini}|${fim}`] ?? {}, r.indicadores ?? {}));
         conferidas++;
-        if (dif.length) divergentes.push(`${r.conta ?? conta} (${dif.length})`);
+        if (dif.length) divergentes.push(`${r.conta ?? conta}: ${dif.slice(0, 2).map((d) => `${d.campanha} ${d.metrica} ${d.banco} no sistema x ${d.api} na Meta`).join("; ")}${dif.length > 2 ? ` (+${dif.length - 2})` : ""}`);
       } catch (e) { erros.push(`conferência ${conta}: ${(e as Error).message}`); }
     }
   }));
