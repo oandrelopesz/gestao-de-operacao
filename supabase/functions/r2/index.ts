@@ -291,8 +291,8 @@ Deno.serve(async (req) => {
       const c = new URL(req.url).searchParams.get("c");
       if (!c) return json(await status());
       const chave = exigirChave(c);
-      // Notas (imagens no texto), Instagram (miniaturas na tela e o link que a Meta baixa) e Central (miniaturas) têm endereço fixo
-      if (!chave.startsWith("notas/") && !chave.startsWith("instagram/") && !chave.startsWith("central/")) throw new ErroHttp(403, "Só as imagens das notas, as mídias do Instagram e a Central de arquivos têm endereço público.");
+      // Notas (imagens no texto), Instagram (miniaturas na tela e o link que a Meta baixa) Central (miniaturas) e as artes da sequência de envio dos relatórios (arquivos/relatorios-envio/, nome com UUID) têm endereço fixo
+      if (!chave.startsWith("notas/") && !chave.startsWith("instagram/") && !chave.startsWith("central/") && !chave.startsWith("arquivos/relatorios-envio/")) throw new ErroHttp(403, "Só as imagens das notas, as mídias do Instagram e a Central de arquivos têm endereço público.");
       return new Response(null, {
         status: 302,
         headers: { ...cors, Location: await assinar("GET", chave, 3600), "Cache-Control": "private, max-age=300" },
