@@ -224,7 +224,7 @@ function RelatoriosPage() {
         </span>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className={cn("flex flex-wrap items-center gap-2", aba === "envio" && "hidden")}>
         <div className="flex flex-wrap gap-1">
           {["Todas", ...agenciasVisiveis].map((a) => (
             <button key={a} type="button" onClick={() => setAgencia(a)} className={cn("rounded-full border px-3 py-1 text-sm", agencia === a ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted")}>{a}</button>

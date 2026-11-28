@@ -8,6 +8,9 @@ import { cn } from "@/lib/utils";
 import { quando } from "@/components/relatorios/DetalheCliente";
 import type { ClienteRel, GeradoRel } from "@/lib/relatoriosApi";
 
+// Pula o cabeçalho (título, datas, plataforma) e mostra o começo dos números.
+const previa = (t: string) => t.split(/^[_\-─]{5,}\s*$/m)[1]?.trim() || t;
+
 interface Props {
   clientes: ClienteRel[];
   gerados: Record<string, GeradoRel>;
@@ -64,7 +67,7 @@ export function EnvioRelatorios({ clientes, gerados, agencias, agLabel, hexDe }:
                 <span className="min-w-0 flex-1 truncate font-medium">{c.nome}</span>
                 <span className="shrink-0 rounded border px-1.5 text-[10px]" style={agenciaBadgeStyle(hex)}>{agLabel(c)}</span>
               </div>
-              <p className="line-clamp-5 whitespace-pre-line text-xs text-muted-foreground">{g.texto}</p>
+              <p className="line-clamp-5 whitespace-pre-line text-xs text-muted-foreground">{previa(g.texto)}</p>
               <span className="mt-auto text-[10px] text-muted-foreground">gerado {quando(g.criado_em)}</span>
             </button>
           );
