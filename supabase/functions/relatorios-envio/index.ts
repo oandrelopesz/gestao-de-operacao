@@ -69,11 +69,18 @@ async function mandar(jid: string, m: MensagemEnvio) {
   if (!r.ok) throw new Error(`Evolution ${r.status}: ${(await r.text()).slice(0, 200)}`);
 }
 
-// Cadência fixa pedida pelo André (evita queda do número): 2 s entre as mensagens do mesmo destino, 3 s até o próximo destino.
-const PAUSA_ENTRE_MENSAGENS_MS = 2000;
-const PAUSA_ENTRE_DESTINOS_MS = 3000;
+// Cadência (André): pausas ALEATÓRIAS entre as mensagens do destino e entre destinos, e o lote inteiro termina em até
+// 10 min. A pausa média é calculada pelo tempo que sobra: média = min(5 s, folga / (pausas * 1,4)), e cada pausa sorteia
+// de 60% a 140% da média, então o pior caso cabe na folga. A edge function morre perto de 400 s, então cada execução
+// trabalha até ~300 s e chama a si mesma (x-cron-key) com os clientes que faltam, mantendo o mesmo prazo final.
+const LIMITE_TOTAL_MS = 10 * 60_000;
+const MARGEM_MS = 60_000;        // rede, upload de imagem e logs
+const FATIA_MS = 300_000;        // tempo máximo de cada execução antes de passar a vez
+const MEDIA_MAX_MS = 5000;
+const pausa = (media: number) => dorme(media * (0.6 + Math.random() * 0.8));
 
-async function enviar(ids: string[], origem: string, forcado: string | null) {
+async function enviar(ids: string[], origem: string, forcado: string | null, fimMs = Date.now() + LIMITE_TOTAL_MS) {
+  const inicioFatia = Date.now();
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
   const liberado = Deno.env.get("ENVIO_LIBERADO") === "sim";
   const teste = lista("ENVIO_TESTE_JIDS");
@@ -107,15 +114,33 @@ async function enviar(ids: string[], origem: string, forcado: string | null) {
     g.clientes.push(c.id); g.relatorios.push(texto.get(c.id)!);
     grupos.set(jid, g);
   }
-  for (const [jid, g] of grupos) {
+  const fila = [...grupos.entries()];
+  let pausas = 0;
+  for (const [, g] of fila) pausas += Math.max(0, montarMensagens(g.blocos, g.relatorios).length - 1) + 1;
+  const folga = Math.max(0, fimMs - Date.now() - MARGEM_MS);
+  const media = Math.min(MEDIA_MAX_MS, folga / (Math.max(1, pausas) * 1.4));
+  for (let k = 0; k < fila.length; k++) {
+    const [jid, g] = fila[k];
+    if (Date.now() > fimMs) {
+      for (const [j2, g2] of fila.slice(k)) for (const id of g2.clientes) await log(id, j2, "falhou", "passou do limite de 10 min do lote");
+      return;
+    }
+    if (k && Date.now() - inicioFatia > FATIA_MS) {
+      const resto = fila.slice(k).flatMap(([, g2]) => g2.clientes);
+      await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/relatorios-envio`, {
+        method: "POST", headers: { "Content-Type": "application/json", "x-cron-key": Deno.env.get("CRON_KEY") || "" },
+        body: JSON.stringify({ acao: "enviar", clientes: resto, origem, destino_teste: forcado, fim_ms: fimMs }),
+      }).catch(() => null);
+      return;
+    }
     try {
       const msgs = montarMensagens(g.blocos, g.relatorios);
-      for (let i = 0; i < msgs.length; i++) { if (i) await dorme(PAUSA_ENTRE_MENSAGENS_MS); await mandar(jid, msgs[i]); }
+      for (let i = 0; i < msgs.length; i++) { if (i) await pausa(media); await mandar(jid, msgs[i]); }
       for (const id of g.clientes) await log(id, jid, "enviado");
     } catch (e: any) {
       for (const id of g.clientes) await log(id, jid, "falhou", String(e?.message || e).slice(0, 300));
     }
-    await dorme(PAUSA_ENTRE_DESTINOS_MS);
+    await pausa(media);
   }
 }
 
@@ -132,7 +157,7 @@ Deno.serve(async (req) => {
     if (forcado && !lista("ENVIO_TESTE_JIDS").includes(forcado)) return json(403, { ok: false, erro: "destino_teste fora da lista de teste." });
     const origem = corpo.origem === "agendado" ? "agendado" : "botao";
     // @ts-ignore EdgeRuntime existe no Supabase
-    EdgeRuntime.waitUntil(enviar(ids, origem, forcado).catch((e) => console.error("enviar", e?.message || e)));
+    EdgeRuntime.waitUntil(enviar(ids, origem, forcado, typeof corpo.fim_ms === "number" && corpo.fim_ms > Date.now() ? Math.min(corpo.fim_ms, Date.now() + LIMITE_TOTAL_MS) : undefined).catch((e) => console.error("enviar", e?.message || e)));
     return json(202, { ok: true, aceitos: ids.length });
   }
   if (acao === "atualizar_grupos") {
