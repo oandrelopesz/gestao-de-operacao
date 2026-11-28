@@ -104,9 +104,9 @@ function RelatoriosPage() {
     try {
       const r = await sincronizarMeta([[periodo.ini, periodo.fim], [compIni, compFim]]);
       await recarregar();
-      if (r.erros.length) toast.error(`Meta: ${r.erros.length} com erro. ${r.erros.join(" | ")}`, { duration: 15000 });
-      else if (r.divergentes.length) toast.error(`Meta sincronizada. Diferença contra o total do período da Meta (a Meta às vezes tira 1 do total por pessoa repetida em dois dias): ${r.divergentes.join(" | ")}`, { duration: 15000 });
-      else toast.success(`Meta sincronizada e conferida: ${r.contas} ${r.contas === 1 ? "conta" : "contas"}, ${r.linhas} linhas, tudo batendo com a Meta.`);
+      if (r.erros.length) toast.error(`Meta e TikTok: ${r.erros.length} com erro. ${r.erros.join(" | ")}`, { duration: 15000 });
+      else if (r.divergentes.length) toast.error(`Meta e TikTok sincronizadas. Diferença contra o total do período da Meta (a Meta às vezes tira 1 do total por pessoa repetida em dois dias): ${r.divergentes.join(" | ")}`, { duration: 15000 });
+      else toast.success(`Meta e TikTok sincronizadas: ${r.contas} ${r.contas === 1 ? "conta" : "contas"}, ${r.linhas} linhas, Meta conferida, tudo batendo.`);
     } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível sincronizar."); }
     finally { setSincronizando(false); }
   };

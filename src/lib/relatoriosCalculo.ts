@@ -87,7 +87,7 @@ export const METRICAS: Record<Rede, Record<string, MetricaDef>> = {
     "CTR (link)": razao("cliques_link", "impressoes", "pct", 100),
   },
   tiktok: {
-    ...Object.fromEntries(Object.entries(REDES_SOCIAIS).filter(([k]) => !["Alcance", "Frequência", "Seguidores", "Custo por seguidor"].includes(k))), // TikTok: sem alcance, frequência nem seguidores (não sincronizados)
+    ...Object.fromEntries(Object.entries(REDES_SOCIAIS).filter(([k]) => !["Alcance", "Frequência", "Seguidores", "Custo por seguidor", "Orçamento", "Valor de conversão", "ROAS"].includes(k))), // TikTok: só o que a sincronização grava e foi conferido com o Gerenciador
     "Cliques": leia("cliques"),
     "CPC": razao("investimento", "cliques", "brl"),
     "CTR": razao("cliques", "impressoes", "pct", 100),

@@ -220,7 +220,33 @@ export async function sincronizarMeta(periodos: [string, string][]): Promise<{ c
       } catch (e) { erros.push(`conferência ${conta}: ${(e as Error).message}`); }
     }
   }));
-  return { contas: vistas.size, linhas, erros: [...new Set(erros)], conferidas, divergentes };
+  const tk = await sincronizarTikTok(periodos);
+  erros.push(...tk.erros);
+  return { contas: vistas.size + tk.contas, linhas: linhas + tk.linhas, erros: [...new Set(erros)], conferidas, divergentes };
+}
+
+/** TikTok: relê as contas liberadas e grava dia a dia, do começo dos períodos até ontem (a função aceita até 62 dias). Sem conferência extra: gasto, impressões, cliques e conversões foram batidos com o Gerenciador. */
+async function sincronizarTikTok(periodos: [string, string][]): Promise<{ contas: number; linhas: number; erros: string[] }> {
+  const { data: sessao } = await supabase.auth.getSession();
+  if (!sessao.session) return { contas: 0, linhas: 0, erros: [] };
+  const desde = periodos.map((p) => p[0]).sort()[0];
+  const dias = Math.min(62, Math.max(1, Math.round((Date.parse(hojeSP()) - Date.parse(desde)) / 86400000)));
+  const chamar = async (acao: string) => {
+    const r = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/relatorios-tiktok`, {
+      method: "POST", headers: { Authorization: `Bearer ${sessao.session!.access_token}`, "Content-Type": "application/json" }, body: JSON.stringify({ acao, dias }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.erro ?? "falha");
+    return j.resultado as { ok: boolean; erro?: string; conta?: string; linhas?: number }[];
+  };
+  try {
+    await chamar("validar").catch(() => []); // contas novas liberadas no TikTok passam a existir
+    const res = await chamar("sincronizar");
+    return {
+      contas: res.filter((x) => x.ok && x.conta).length, linhas: res.reduce((a, x) => a + (x.ok ? x.linhas ?? 0 : 0), 0),
+      erros: res.filter((x) => !x.ok).map((x) => `TikTok ${x.conta ?? ""}: ${x.erro}`),
+    };
+  } catch (e) { return { contas: 0, linhas: 0, erros: [`TikTok: ${(e as Error).message}`] }; }
 }
 
 /** Pede à função que releia na Meta as contas que cada token enxerga (contas atribuídas há pouco passam a aparecer). Falha não trava a tela. */
