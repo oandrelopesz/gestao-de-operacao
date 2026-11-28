@@ -69,15 +69,16 @@ async function mandar(jid: string, m: MensagemEnvio) {
   if (!r.ok) throw new Error(`Evolution ${r.status}: ${(await r.text()).slice(0, 200)}`);
 }
 
-// Cadência (André): pausas ALEATÓRIAS entre as mensagens do destino e entre destinos, e o lote inteiro termina em até
-// 10 min. A pausa média é calculada pelo tempo que sobra: média = min(5 s, folga / (pausas * 1,4)), e cada pausa sorteia
-// de 60% a 140% da média, então o pior caso cabe na folga. A edge function morre perto de 400 s, então cada execução
+// Cadência (André): dentro do destino, a abertura sai e o relatório vem de 1 a 5 s depois (sorteio). Entre destinos a
+// pausa é maior, também sorteada: média = folga que sobra / destinos (teto de 30 s), cada pausa de 60% a 140% dela.
+// O lote inteiro termina em até 10 min no pior caso. A edge function morre perto de 400 s, então cada execução
 // trabalha até ~300 s e chama a si mesma (x-cron-key) com os clientes que faltam, mantendo o mesmo prazo final.
 const LIMITE_TOTAL_MS = 10 * 60_000;
 const MARGEM_MS = 60_000;        // rede, upload de imagem e logs
 const FATIA_MS = 300_000;        // tempo máximo de cada execução antes de passar a vez
-const MEDIA_MAX_MS = 5000;
-const pausa = (media: number) => dorme(media * (0.6 + Math.random() * 0.8));
+const INTRA_MIN_MS = 1000, INTRA_MAX_MS = 5000;
+const ENTRE_MEDIA_MAX_MS = 30_000;
+const pausaIntra = () => dorme(INTRA_MIN_MS + Math.random() * (INTRA_MAX_MS - INTRA_MIN_MS));
 
 async function enviar(ids: string[], origem: string, forcado: string | null, fimMs = Date.now() + LIMITE_TOTAL_MS) {
   const inicioFatia = Date.now();
@@ -115,10 +116,10 @@ async function enviar(ids: string[], origem: string, forcado: string | null, fim
     grupos.set(jid, g);
   }
   const fila = [...grupos.entries()];
-  let pausas = 0;
-  for (const [, g] of fila) pausas += Math.max(0, montarMensagens(g.blocos, g.relatorios).length - 1) + 1;
-  const folga = Math.max(0, fimMs - Date.now() - MARGEM_MS);
-  const media = Math.min(MEDIA_MAX_MS, folga / (Math.max(1, pausas) * 1.4));
+  let intra = 0;
+  for (const [, g] of fila) intra += Math.max(0, montarMensagens(g.blocos, g.relatorios).length - 1);
+  const folga = Math.max(0, fimMs - Date.now() - MARGEM_MS - intra * INTRA_MAX_MS);
+  const mediaEntre = Math.min(ENTRE_MEDIA_MAX_MS, folga / (Math.max(1, fila.length) * 1.4));
   for (let k = 0; k < fila.length; k++) {
     const [jid, g] = fila[k];
     if (Date.now() > fimMs) {
@@ -135,12 +136,12 @@ async function enviar(ids: string[], origem: string, forcado: string | null, fim
     }
     try {
       const msgs = montarMensagens(g.blocos, g.relatorios);
-      for (let i = 0; i < msgs.length; i++) { if (i) await pausa(media); await mandar(jid, msgs[i]); }
+      for (let i = 0; i < msgs.length; i++) { if (i) await pausaIntra(); await mandar(jid, msgs[i]); }
       for (const id of g.clientes) await log(id, jid, "enviado");
     } catch (e: any) {
       for (const id of g.clientes) await log(id, jid, "falhou", String(e?.message || e).slice(0, 300));
     }
-    await pausa(media);
+    if (k < fila.length - 1) await dorme(mediaEntre * (0.6 + Math.random() * 0.8));
   }
 }
 
