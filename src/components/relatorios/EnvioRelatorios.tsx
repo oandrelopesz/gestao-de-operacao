@@ -1,0 +1,99 @@
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { Check, Copy, Send } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { agenciaBadgeStyle } from "@/lib/agencias";
+import { cn } from "@/lib/utils";
+import { quando } from "@/components/relatorios/DetalheCliente";
+import type { ClienteRel, GeradoRel } from "@/lib/relatoriosApi";
+
+interface Props {
+  clientes: ClienteRel[];
+  gerados: Record<string, GeradoRel>;
+  agencias: string[];
+  agLabel: (c: ClienteRel) => string;
+  hexDe: (agencia: string) => string | undefined;
+}
+
+// Relatórios gerados nas últimas 24 h (listarGerados). Só mostra; o envio pela Evolution entra na próxima etapa.
+export function EnvioRelatorios({ clientes, gerados, agencias, agLabel, hexDe }: Props) {
+  const [agencia, setAgencia] = useState("Todas");
+  const [aberto, setAberto] = useState<ClienteRel | null>(null);
+  const [copiado, setCopiado] = useState(false);
+
+  const lista = useMemo(
+    () => clientes
+      .filter((c) => gerados[c.id] && (agencia === "Todas" || agLabel(c) === agencia))
+      .sort((a, b) => agencias.indexOf(agLabel(a)) - agencias.indexOf(agLabel(b)) || a.nome.localeCompare(b.nome)),
+    [clientes, gerados, agencia, agLabel, agencias],
+  );
+
+  const copiar = async (texto: string) => {
+    try { await navigator.clipboard.writeText(texto); setCopiado(true); setTimeout(() => setCopiado(false), 1500); }
+    catch { toast.error("Não foi possível copiar. Selecione o texto e copie à mão."); }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap gap-1">
+        {["Todas", ...agencias].map((a) => (
+          <button key={a} type="button" onClick={() => setAgencia(a)} className={cn("rounded-full border px-3 py-1 text-sm", agencia === a ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted")}>{a}</button>
+        ))}
+        <div className="ml-auto flex items-center gap-2">
+          <span className="text-xs text-muted-foreground">{lista.length} {lista.length === 1 ? "relatório" : "relatórios"} de hoje</span>
+          <Button disabled title="Envio pela Evolution ainda não ligado">
+            <Send className="mr-1.5 h-4 w-4" />Enviar todos
+          </Button>
+        </div>
+      </div>
+
+      {lista.length === 0 && <p className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">Nenhum relatório gerado nas últimas 24 h. Gere na aba Relatórios.</p>}
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+        {lista.map((c) => {
+          const g = gerados[c.id];
+          const hex = hexDe(agLabel(c));
+          return (
+            <button
+              key={c.id} type="button" onClick={() => setAberto(c)}
+              className="flex min-h-40 min-w-0 flex-col gap-2 rounded-lg border bg-card p-3 text-left hover:brightness-110"
+            >
+              <div className="flex items-start gap-2">
+                <span aria-hidden className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: hex ?? "currentColor" }} />
+                <span className="min-w-0 flex-1 truncate font-medium">{c.nome}</span>
+                <span className="shrink-0 rounded border px-1.5 text-[10px]" style={agenciaBadgeStyle(hex)}>{agLabel(c)}</span>
+              </div>
+              <p className="line-clamp-5 whitespace-pre-line text-xs text-muted-foreground">{g.texto}</p>
+              <span className="mt-auto text-[10px] text-muted-foreground">gerado {quando(g.criado_em)}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <Dialog open={!!aberto} onOpenChange={(v) => { if (!v) setAberto(null); }}>
+        <DialogContent className="max-h-[85vh] max-w-2xl overflow-hidden">
+          {aberto && gerados[aberto.id] && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                  {aberto.nome}
+                  <span className="rounded border px-1.5 text-[10px] font-normal" style={agenciaBadgeStyle(hexDe(agLabel(aberto)))}>{agLabel(aberto)}</span>
+                </DialogTitle>
+              </DialogHeader>
+              <pre className="max-h-[50vh] overflow-y-auto whitespace-pre-wrap rounded-md border bg-muted/40 p-3 font-sans text-sm">{gerados[aberto.id].texto}</pre>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button variant="outline" onClick={() => void copiar(gerados[aberto.id].texto)}>
+                  {copiado ? <Check className="mr-1.5 h-4 w-4" /> : <Copy className="mr-1.5 h-4 w-4" />}{copiado ? "Copiado" : "Copiar"}
+                </Button>
+                <Button disabled title="Envio pela Evolution ainda não ligado">
+                  <Send className="mr-1.5 h-4 w-4" />Enviar por WhatsApp
+                </Button>
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

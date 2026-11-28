@@ -8,6 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { DetalheCliente, argsDoCliente, buscarLinhas, quando } from "@/components/relatorios/DetalheCliente";
 import { ConectarContasDialog } from "@/components/relatorios/ConectarContasDialog";
 import { ConfigCliente } from "@/components/relatorios/ConfigCliente";
+import { EnvioRelatorios } from "@/components/relatorios/EnvioRelatorios";
 import { ImportarCsvDialog } from "@/components/relatorios/ImportarCsvDialog";
 import { Logo } from "@/components/relatorios/Logo";
 import { MetricasDialog } from "@/components/relatorios/MetricasDialog";
@@ -53,6 +54,7 @@ function RelatoriosPage() {
   const [gravando, setGravando] = useState(false);
   const [ultimoEnvio, setUltimoEnvio] = useState<string | null>(null);
   const [carregou, setCarregou] = useState(false);
+  const [aba, setAba] = useEstadoF5<"relatorios" | "envio">("aba", "relatorios");
 
   const [periodo, setPeriodo] = useEstadoF5<PeriodoEstado>("periodo", periodoInicial, periodoAtualizado);
   const [agencia, setAgencia] = useEstadoF5("agencia", "Todas");
@@ -249,6 +251,15 @@ function RelatoriosPage() {
         </div>
       </div>
 
+      <div className="flex gap-1 border-b">
+        {([["relatorios", "Relatórios"], ["envio", "Envio"]] as const).map(([k, v]) => (
+          <button key={k} type="button" onClick={() => setAba(k)} className={cn("-mb-px border-b-2 px-3 py-2 text-sm font-medium", aba === k ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>{v}</button>
+        ))}
+      </div>
+
+      {aba === "envio" ? (
+        <EnvioRelatorios clientes={visiveis} gerados={gerados} agencias={agenciasVisiveis} agLabel={agLabel} hexDe={(a) => meta(a)?.hex} />
+      ) : (<>
       <PeriodoBarra valor={periodo} onChange={setPeriodo} compIni={compIni} compFim={compFim} />
 
       <div ref={grade} className="grid grid-cols-1 gap-4 lg:grid-cols-[360px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
@@ -317,6 +328,7 @@ function RelatoriosPage() {
           <p className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">{carregou ? "Nenhum cliente visível. Use Ocultar para reexibir." : "Carregando..."}</p>
         )}
       </div>
+      </>)}
 
       <SemanaDialog
         aberto={dlgSemana} onFechar={() => { setDlgSemana(false); setVersaoSemana((v) => v + 1); }}
