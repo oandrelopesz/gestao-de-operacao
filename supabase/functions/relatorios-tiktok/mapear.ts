@@ -18,7 +18,6 @@ export function mapearReport(rows: LinhaTikTok[]): Linha[] {
       cliques_link: n(x.clicks), resultados: n(x.conversion ?? x.result), leads: n(x.conversion ?? 0),
     };
     if (x.profile_visits !== undefined) m.visitas_perfil = n(x.profile_visits);
-    if (x.reach !== undefined) m.alcance = n(x.reach);
     // stat_time_day vem como "2026-11-20 00:00:00"
     const data = String(r.dimensions?.stat_time_day ?? "").slice(0, 10);
     const nome = String(x.campaign_name ?? r.dimensions?.campaign_id ?? "sem nome");

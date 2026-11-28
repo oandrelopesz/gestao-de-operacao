@@ -10,7 +10,7 @@ test("mapeia campanha x dia", () => {
   assert.equal(l.length, 1);
   assert.equal(l[0].data, "2026-11-20");
   assert.equal(l[0].campanha, "Camp A");
-  assert.deepEqual(l[0].m, { investimento: 12.5, impressoes: 1000, cliques: 30, cliques_link: 30, resultados: 4, leads: 4, visitas_perfil: 9, alcance: 800 });
+  assert.deepEqual(l[0].m, { investimento: 12.5, impressoes: 1000, cliques: 30, cliques_link: 30, resultados: 4, leads: 4, visitas_perfil: 9 });
 });
 
 test("descarta linha sem data válida e não inventa visitas", () => {

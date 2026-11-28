@@ -88,7 +88,7 @@ Deno.serve(async (req) => {
             const d = await pegar<{ list: LinhaTikTok[]; page_info: { total_page: number } }>(token, "report/integrated/get/", {
               advertiser_id: c.conta_id, report_type: "BASIC", data_level: "AUCTION_CAMPAIGN",
               dimensions: JSON.stringify(["campaign_id", "stat_time_day"]),
-              metrics: JSON.stringify(["campaign_name", "spend", "impressions", "clicks", "conversion", "reach", "profile_visits"]),
+              metrics: JSON.stringify(["campaign_name", "spend", "impressions", "clicks", "conversion", "profile_visits"]),
               start_date: dia(desde), end_date: dia(ate), page: String(pagina), page_size: "1000",
             });
             linhas.push(...d.list);
