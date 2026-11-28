@@ -1,13 +1,27 @@
 // src/lib/relatoriosMontar.ts
 // Junta linhas do banco, template e ajustes na entrada do gerador de texto. Pura (sem banco).
 import { NOME_REDE, RESULTADO, agregar, aplicarAjuste, type Base, type Linha, type Rede } from "./relatoriosCalculo.ts";
-import type { CampanhaRel, EntradaRelatorio } from "./relatoriosFormato.ts";
+import type { CampanhaRel, Criativo, EntradaRelatorio } from "./relatoriosFormato.ts";
 import { dd } from "./relatoriosPeriodo.ts";
+
+export interface AnuncioDia { campanha: string; anuncio_id: string; anuncio: string; data: string; investimento: number; leads: number }
+
+/** Até 3 anúncios da campanha com mais leads no período (empate: menor investimento). Sem lead não entra. */
+export function topCriativos(anuncios: AnuncioDia[] | undefined, campanha: string, ini: string, fim: string): Criativo[] {
+  const por = new Map<string, Criativo>();
+  for (const x of anuncios ?? []) {
+    if (x.campanha !== campanha || x.data < ini || x.data > fim) continue;
+    const k = por.get(x.anuncio) ?? { nome: x.anuncio, investimento: 0, leads: 0 }; // mesmo nome na campanha = mesmo criativo (anúncios duplicados somam)
+    k.investimento += Number(x.investimento) || 0; k.leads += Number(x.leads) || 0;
+    por.set(x.anuncio, k);
+  }
+  return [...por.values()].filter((k) => k.leads > 0).sort((a, b) => b.leads - a.leads || a.investimento - b.investimento).slice(0, 3);
+}
 
 export interface ArgsMontar {
   cliente: { nome: string };
   ini: string; fim: string; compIni: string; compFim: string;
-  plataformas: { rede: Rede; metricas: string[] | null; linhas: (Linha & { campanha: string })[] }[];
+  plataformas: { rede: Rede; metricas: string[] | null; linhas: (Linha & { campanha: string })[]; anuncios?: AnuncioDia[] }[];
   semana: { descricao: string; acoes: string[]; ajustes: { rede: Rede; valor: number }[]; recomendacoes?: string[]; fechamento?: string };
 }
 
@@ -35,7 +49,8 @@ export function montarEntrada(a: ArgsMontar): EntradaRelatorio | { erro: string 
     if (ajuste) atuais = aplicarAjuste(atuais, RESULTADO[p.rede], ajuste.valor);
     const campanhas: CampanhaRel[] = Object.entries(atuais).map(([nome, atual]) => {
       const ant = agregar(p.linhas.filter((l) => l.campanha === nome), a.compIni, a.compFim);
-      return { nome, atual, anterior: Object.keys(ant).length ? ant : null, desativada: atual.desativada === 1 };
+      const criativos = topCriativos(p.anuncios, nome, a.ini, a.fim);
+      return { nome, atual, anterior: Object.keys(ant).length ? ant : null, desativada: atual.desativada === 1, ...(criativos.length ? { criativos } : {}) };
     });
     // campanha sem bloco agora (desativada sem gasto ou sem dado) mas com dado no período anterior entra só no total anterior
     const anteriorExtra = nomes.filter((n) => !(n in atuais))

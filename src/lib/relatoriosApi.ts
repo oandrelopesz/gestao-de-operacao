@@ -6,12 +6,13 @@ import type { Linha, Rede } from "@/lib/relatoriosCalculo";
 import { hojeSP, janelasDoSincronizar } from "@/lib/relatoriosPeriodo";
 import { divergencias, somarBanco } from "@/lib/relatoriosConferir";
 import type { LinhaImport } from "@/lib/relatoriosCsv";
+import type { AnuncioDia } from "@/lib/relatoriosMontar";
 
 const t = (nome: string) => supabase.from(nome as any) as any;
 const ok = ({ error }: { error: { message: string } | null }) => { if (error) throw new Error(error.message); };
 
 export interface ClienteRel { id: string; nome: string; agencia: string }
-export interface ContaRel { id: string; cliente_id: string | null; plataforma: Rede; conta_id: string; conta_nome: string; grupo: string | null; ultimo_envio: string | null }
+export interface ContaRel { id: string; cliente_id: string | null; plataforma: Rede; conta_id: string; conta_nome: string; grupo: string | null; ultimo_envio: string | null; top_criativos: boolean }
 export interface TemplateRel { id: string; plataforma: Rede; nome: string; metricas: string[] }
 export type UsoRel = Record<string, Partial<Record<Rede, string>>>;
 /** `marca`: marcaNumeros() do relatório na hora em que a IA fez as recomendações (null = sem marca, trata como velha). */
@@ -25,7 +26,7 @@ export async function listarClientes(): Promise<ClienteRel[]> {
 }
 
 export async function listarContas(): Promise<ContaRel[]> {
-  const { data, error } = await t("relatorios_contas").select("id, cliente_id, plataforma, conta_id, conta_nome, grupo, ultimo_envio").eq("ativa", true).order("conta_nome");
+  const { data, error } = await t("relatorios_contas").select("id, cliente_id, plataforma, conta_id, conta_nome, grupo, ultimo_envio, top_criativos").eq("ativa", true).order("conta_nome");
   if (error) throw error;
   return data ?? [];
 }
@@ -89,6 +90,17 @@ export async function listarOcultos(): Promise<{ clientes: Set<string>; agencias
 export async function definirOculto(tipo: "cliente" | "agencia" | "desativado", ref: string, oculto: boolean): Promise<void> {
   if (oculto) ok(await t("relatorios_ocultos").upsert({ tipo, ref }, { onConflict: "tipo,ref" }));
   else ok(await t("relatorios_ocultos").delete().eq("tipo", tipo).eq("ref", ref));
+}
+
+/** Anúncios por dia (só contas com top_criativos), todas as páginas. */
+export async function anunciosDaConta(contaId: string, desde: string, ate: string): Promise<AnuncioDia[]> {
+  const out: AnuncioDia[] = [];
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await t("relatorios_anuncios_dia").select("campanha, anuncio_id, anuncio, data, investimento, leads").eq("conta", contaId).gte("data", desde).lte("data", ate).order("data").order("anuncio_id").range(de, de + 999);
+    if (error) throw new Error(error.message);
+    out.push(...(data ?? []));
+    if ((data ?? []).length < 1000) return out;
+  }
 }
 
 /** Linhas que encostam no intervalo [desde, ate], todas as páginas (o Supabase corta em 1000). */

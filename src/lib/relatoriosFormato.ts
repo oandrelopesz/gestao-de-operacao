@@ -4,7 +4,9 @@ import {
 } from "./relatoriosCalculo.ts";
 import { dd } from "./relatoriosPeriodo.ts";
 
-export interface CampanhaRel { nome: string; atual: Base; anterior: Base | null; desativada?: boolean }
+/** Melhores anúncios da campanha por número de leads (só clientes com top_criativos). */
+export interface Criativo { nome: string; investimento: number; leads: number }
+export interface CampanhaRel { nome: string; atual: Base; anterior: Base | null; desativada?: boolean; criativos?: Criativo[] }
 // anteriorExtra: campanhas sem bloco no período atual (sem dado ou desativada sem gasto) que contam no total do período anterior
 export interface PlataformaRel { rede: Rede; metricas: string[]; campanhas: CampanhaRel[]; anteriorExtra?: Base[] }
 export interface EntradaRelatorio {
@@ -97,6 +99,10 @@ export function gerarRelatorio(e: EntradaRelatorio): string {
     for (const c of p.campanhas) {
       out.push(`🔹 ${c.nome}${c.desativada ? " ⏸️ (desativada)" : ""}`);
       for (const m of p.metricas) out.push(linhaMetrica(p.rede, m, c.atual, c.anterior, misto));
+      if (c.criativos?.length) {
+        out.push("🏆 Melhores criativos");
+        c.criativos.forEach((k, i) => out.push(`${i + 1}. ${k.nome} – ${brl(k.investimento)} investidos, CPL ${brl(k.investimento / k.leads)}, ${num(k.leads)} ${plural(k.leads, "lead", "leads")}`));
+      }
       out.push("");
     }
     const a = analise(p);

@@ -21,10 +21,21 @@ async function linhasDaConta(sb: any, conta: string, desde: string, ate: string)
   }
 }
 
+async function anunciosDaConta(sb: any, conta: string, desde: string, ate: string) {
+  const out: any[] = [];
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await sb.from("relatorios_anuncios_dia").select("campanha, anuncio_id, anuncio, data, investimento, leads")
+      .eq("conta", conta).gte("data", desde).lte("data", ate).order("data").order("anuncio_id").range(de, de + 999);
+    if (error) throw new Error(error.message);
+    out.push(...(data ?? []));
+    if ((data ?? []).length < 1000) return out;
+  }
+}
+
 export async function gerarParaCliente(sb: any, clienteId: string, hoje = hojeSP()): Promise<Gerado | { erro: string }> {
   const [{ data: cli }, { data: contas }, { data: tpls }, { data: uso }, { data: sem }] = await Promise.all([
     sb.from("clientes").select("nome").eq("id", clienteId).maybeSingle(),
-    sb.from("relatorios_contas").select("id, plataforma").eq("cliente_id", clienteId).eq("ativa", true),
+    sb.from("relatorios_contas").select("id, plataforma, top_criativos").eq("cliente_id", clienteId).eq("ativa", true),
     sb.from("relatorios_templates").select("id, metricas"),
     sb.from("relatorios_template_uso").select("plataforma, template_id").eq("cliente_id", clienteId),
     sb.from("relatorios_semana").select("semana, descricao, acoes, ajustes").eq("cliente_id", clienteId).maybeSingle(),
@@ -39,7 +50,8 @@ export async function gerarParaCliente(sb: any, clienteId: string, hoje = hojeSP
     const conta = contas.find((c: any) => c.plataforma === rede);
     if (!conta) return [];
     const tpl = (tpls ?? []).find((t: any) => t.id === (uso ?? []).find((u: any) => u.plataforma === rede)?.template_id);
-    return [linhasDaConta(sb, conta.id, desde, fim).then((linhas) => ({ rede, metricas: tpl?.metricas ?? null, linhas }))];
+    return [Promise.all([linhasDaConta(sb, conta.id, desde, fim), conta.top_criativos ? anunciosDaConta(sb, conta.id, ini, fim) : undefined])
+      .then(([linhas, anuncios]) => ({ rede, metricas: tpl?.metricas ?? null, linhas, anuncios }))];
   }));
   const base = montarEntrada({
     cliente: { nome: cli.nome }, ini, fim, compIni, compFim, plataformas,

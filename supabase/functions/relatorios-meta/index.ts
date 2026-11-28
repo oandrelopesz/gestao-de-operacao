@@ -137,7 +137,7 @@ Deno.serve(async (req) => {
           const d = new Date(`${corpo.desde}T12:00:00Z`), a = new Date(`${corpo.ate}T12:00:00Z`);
           if (d <= a && a.getTime() - d.getTime() < 62 * 86400000 && dia(a) <= dia(new Date(Date.now() - 3 * 3600000))) { desde = d; ate = a; }
         }
-        let qs = sb.from("relatorios_contas").select("id,conta_id,conta_nome")
+        let qs = sb.from("relatorios_contas").select("id,conta_id,conta_nome,top_criativos")
           .eq("plataforma", "meta").eq("grupo", bm).eq("ativa", true).not("cliente_id", "is", null);
         if (typeof corpo.conta === "string") qs = qs.eq("conta_id", corpo.conta); // uma conta por chamada: BM grande estoura os 150 s
         const { data: contas, error } = await qs;
@@ -163,6 +163,17 @@ Deno.serve(async (req) => {
             for (let i = 0; i < rows.length; i += 500) {
               const { error: e } = await sb.from("relatorios_metricas_dia").upsert(rows.slice(i, i + 500), { onConflict: "conta,campanha,data,data_fim" });
               if (e) throw new ErroMeta(e.message);
+            }
+            // Anúncios por dia (só contas marcadas com top_criativos): base do "Melhores criativos" do relatório.
+            if (c.top_criativos) {
+              const ads = await pegar<{ campaign_name: string; ad_id: string; ad_name: string; date_start: string; spend?: string; actions?: { action_type: string; value: string }[] }>(token, `${act}/insights`, {
+                level: "ad", time_increment: "1", time_range: JSON.stringify({ since: dia(desde), until: dia(ate) }), fields: "campaign_name,ad_id,ad_name,spend,actions" });
+              const lead = (a: typeof ads[number]) => Number((a.actions?.find((x) => x.action_type === "lead") ?? a.actions?.find((x) => x.action_type === "onsite_conversion.lead_grouped"))?.value) || 0;
+              const linAds = ads.map((a) => ({ conta: c.id, campanha: a.campaign_name, anuncio_id: a.ad_id, anuncio: a.ad_name, data: a.date_start, investimento: Number(a.spend) || 0, leads: lead(a), atualizado_em: agora }));
+              for (let i = 0; i < linAds.length; i += 500) {
+                const { error: e } = await sb.from("relatorios_anuncios_dia").upsert(linAds.slice(i, i + 500), { onConflict: "conta,anuncio_id,data" });
+                if (e) throw new ErroMeta(e.message);
+              }
             }
             // Alcance e frequência de cada período pedido (linha fechada data..data_fim; dia único já vem na linha do dia).
             let periodosGravados = 0;

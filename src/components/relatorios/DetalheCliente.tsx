@@ -6,16 +6,16 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { METRICAS, NOME_REDE, REDES, calcular, formatar, textoVariacao, variacao, type Linha, type Rede } from "@/lib/relatoriosCalculo";
 import { SugestaoIA } from "./SugestaoIA";
-import { iaDaSemana, linhasDaConta, type ClienteRel, type ContaRel, type GeradoRel, type SemanaRel, type TemplateRel, type UsoRel } from "@/lib/relatoriosApi";
+import { anunciosDaConta, iaDaSemana, linhasDaConta, type ClienteRel, type ContaRel, type GeradoRel, type SemanaRel, type TemplateRel, type UsoRel } from "@/lib/relatoriosApi";
 import { gerarRelatorio, marcaNumeros } from "@/lib/relatoriosFormato";
-import { montarEntrada, type ArgsMontar } from "@/lib/relatoriosMontar";
+import { montarEntrada, type AnuncioDia, type ArgsMontar } from "@/lib/relatoriosMontar";
 import { dd } from "@/lib/relatoriosPeriodo";
 import { cn } from "@/lib/utils";
 import { Logo } from "./Logo";
 import { CamposSemana, type MelhorarSemana } from "./SemanaDialog";
 import { useEstadoF5 } from "@/lib/estadoF5";
 
-export type LinhasPorConta = Record<string, (Linha & { campanha: string })[]>;
+export type LinhasPorConta = Record<string, (Linha & { campanha: string })[] & { anuncios?: AnuncioDia[] }>;
 export interface PeriodoRel { ini: string; fim: string; compIni: string; compFim: string }
 
 /** Liga cliente, contas, template, linhas e texto da semana nos argumentos do `montarEntrada`. */
@@ -31,7 +31,7 @@ export function argsDoCliente(a: {
       const conta = a.contas.find((c) => c.cliente_id === a.cliente.id && c.plataforma === rede);
       if (!conta) return [];
       const tpl = a.templates.find((t) => t.id === a.uso[a.cliente.id]?.[rede]);
-      return [{ rede, metricas: tpl?.metricas ?? null, linhas: a.linhas[conta.id] ?? [] }];
+      return [{ rede, metricas: tpl?.metricas ?? null, linhas: a.linhas[conta.id] ?? [], anuncios: a.linhas[conta.id]?.anuncios }];
     }),
     semana: { descricao: s?.descricao ?? "", acoes: s?.acoes ?? [], ajustes: s?.ajustes ?? [], recomendacoes: s?.recomendacoes, fechamento: s?.fechamento },
   };
@@ -41,7 +41,11 @@ export function argsDoCliente(a: {
 export async function buscarLinhas(contas: ContaRel[], p: PeriodoRel): Promise<LinhasPorConta> {
   const desde = p.ini < p.compIni ? p.ini : p.compIni;
   const ate = p.fim > p.compFim ? p.fim : p.compFim;
-  const pares = await Promise.all(contas.map(async (c) => [c.id, await linhasDaConta(c.id, desde, ate)] as const));
+  const pares = await Promise.all(contas.map(async (c) => {
+    const l: LinhasPorConta[string] = await linhasDaConta(c.id, desde, ate);
+    if (c.top_criativos) l.anuncios = await anunciosDaConta(c.id, p.ini, p.fim);
+    return [c.id, l] as const;
+  }));
   return Object.fromEntries(pares);
 }
 
