@@ -35,7 +35,7 @@ export function EnvioRelatorios({ clientes, gerados, agencias, agLabel, hexDe }:
   const enviar = async (ids: string[]) => {
     const novos = ids.filter((i) => !enviando.has(i));
     if (!novos.length) return;
-    const desde = new Date().toISOString();
+    const desde = new Date(Date.now() - 15000).toISOString(); // folga: relógio do navegador pode adiantar frente ao servidor
     setEnviando((s) => new Set([...s, ...novos]));
     const fim = (feitos: string[]) => setEnviando((s) => { const n = new Set(s); feitos.forEach((i) => n.delete(i)); return n; });
     try { await enviarRelatorios(novos); } catch (e) { fim(novos); toast.error(e instanceof Error ? e.message : "Falha ao enviar."); return; }
