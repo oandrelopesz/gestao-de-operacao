@@ -315,3 +315,20 @@ export async function resultadoEnvio(clientes: string[], desde: string): Promise
   for (const x of data ?? []) r[x.cliente_id] = { status: x.status, erro: x.erro };
   return r;
 }
+
+export interface AgendamentoEnvio { id: string; quando: string; clientes: string[]; estado: string }
+
+/** Agendamentos ainda por vir ou em andamento, do mais próximo ao mais distante. */
+export async function listarAgendamentos(): Promise<AgendamentoEnvio[]> {
+  const { data, error } = await t("relatorios_envio_agendamentos").select("id,quando,clientes,estado").in("estado", ["agendado", "rodando"]).order("quando");
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function agendarEnvio(quando: string, clientes: string[]): Promise<void> {
+  ok(await t("relatorios_envio_agendamentos").insert({ quando, clientes }));
+}
+
+export async function cancelarAgendamento(id: string): Promise<void> {
+  ok(await t("relatorios_envio_agendamentos").update({ estado: "cancelado" }).eq("id", id).eq("estado", "agendado"));
+}

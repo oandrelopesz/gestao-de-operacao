@@ -165,7 +165,27 @@ async function rodarAgendamento(ag: any) {
     }));
   }
   if (prontos.length) await enviar(prontos, "agendado", ag.destino_teste ?? null);
-  await sb.from("relatorios_envio_agendamentos").update({ estado: "feito" }).eq("id", ag.id);
+  // O fechamento (resumo no WhatsApp + estado "feito") é feito pelo tick quando todos têm resultado no log.
+  if (!prontos.length) await fechar(sb, ag);
+}
+
+// Resumo para o André: vai para ENVIO_RESUMO_JID; sem ele, para o primeiro grupo da lista de teste (nunca para cliente).
+async function fechar(sb: any, ag: any) {
+  const { data: tomado } = await sb.from("relatorios_envio_agendamentos").update({ estado: "feito" }).eq("id", ag.id).eq("estado", "rodando").select();
+  if (!tomado?.length) return;
+  const { data: logs } = await sb.from("relatorios_envio_log").select("cliente_id, status, erro, criado_em").in("cliente_id", ag.clientes).gte("criado_em", ag.iniciado_em).order("criado_em");
+  const ult = new Map<string, any>((logs ?? []).map((l: any) => [l.cliente_id, l]));
+  const { data: cls } = await sb.from("clientes").select("id, nome").in("id", ag.clientes);
+  const nome = new Map<string, string>((cls ?? []).map((c: any) => [c.id, c.nome]));
+  const ok = [...ult.values()].filter((l) => l.status === "enviado").length;
+  const ruins = ag.clientes.map((id: string) => ({ id, l: ult.get(id) })).filter((x: any) => x.l?.status !== "enviado");
+  const texto = `📬 Envio agendado: ${ok} de ${ag.clientes.length} enviados.` + (ruins.length ? `
+
+Não saíram:
+` + ruins.map((x: any) => `- ${nome.get(x.id) ?? x.id}: ${x.l ? `${x.l.status}${x.l.erro ? ` (${x.l.erro})` : ""}` : "sem resultado"}`).join("
+") : "");
+  const jid = Deno.env.get("ENVIO_RESUMO_JID") || lista("ENVIO_TESTE_JIDS").find((j) => j.endsWith("@g.us"));
+  if (jid) await mandar(jid, { tipo: "texto", texto }).catch((e) => console.error("resumo", e?.message || e));
 }
 
 Deno.serve(async (req) => {
@@ -187,6 +207,16 @@ Deno.serve(async (req) => {
   if (acao === "tick") {
     // Chamado a cada minuto pelo cron. Pega os agendamentos vencidos e marca 'rodando' antes de começar (não roda duas vezes).
     const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+    // Fecha os que já terminaram: todos com resultado no log, ou 14 min desde o início (lote tem teto de 10 min).
+    const { data: andando } = await sb.from("relatorios_envio_agendamentos").select("*").eq("estado", "rodando");
+    for (const ag of andando ?? []) {
+      const { data: l } = await sb.from("relatorios_envio_log").select("cliente_id").in("cliente_id", ag.clientes).gte("criado_em", ag.iniciado_em);
+      const feitos = new Set((l ?? []).map((x: any) => x.cliente_id));
+      if (ag.clientes.every((id: string) => feitos.has(id)) || Date.now() - new Date(ag.iniciado_em).getTime() > 14 * 60_000) {
+        // @ts-ignore EdgeRuntime existe no Supabase
+        EdgeRuntime.waitUntil(fechar(sb, ag).catch((e) => console.error("fechar", e?.message || e)));
+      }
+    }
     const { data } = await sb.from("relatorios_envio_agendamentos").update({ estado: "rodando", iniciado_em: new Date().toISOString() })
       .eq("estado", "agendado").lte("quando", new Date().toISOString()).select();
     for (const ag of data ?? []) {

@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { useEstadoF5 } from "@/lib/estadoF5";
 import { toast } from "sonner";
-import { Check, Copy, ListOrdered, Send } from "lucide-react";
+import { CalendarClock, Check, Copy, ListOrdered, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { agenciaBadgeStyle } from "@/lib/agencias";
 import { cn } from "@/lib/utils";
+import { addDias, segundaDe } from "@/lib/relatoriosPeriodo";
 import { quando } from "@/components/relatorios/DetalheCliente";
 import { SequenciaEnvio } from "@/components/relatorios/SequenciaEnvio";
-import { clientesComDestino, enviarRelatorios, resultadoEnvio, type ClienteRel, type GeradoRel } from "@/lib/relatoriosApi";
+import { agendarEnvio, cancelarAgendamento, clientesComDestino, enviarRelatorios, listarAgendamentos, listarSemanas, resultadoEnvio, type AgendamentoEnvio, type ClienteRel, type GeradoRel } from "@/lib/relatoriosApi";
 
 // Pula o cabeçalho (título, datas, plataforma) e mostra o começo dos números.
 const previa = (t: string) => t.split(/^[^\p{L}\p{N}\s]{5,}\s*$/mu)[1]?.trim() || t;
@@ -31,6 +32,26 @@ export function EnvioRelatorios({ clientes, gerados, agencias, agLabel, hexDe }:
   const [sequencia, setSequencia] = useEstadoF5("envioSequencia", false);
   const [comDestino, setComDestino] = useState<Set<string> | null>(null);
   useEffect(() => { void clientesComDestino().then(setComDestino).catch(() => setComDestino(null)); }, []);
+
+  const [agendando, setAgendando] = useState(false);
+  const [agendados, setAgendados] = useState<AgendamentoEnvio[]>([]);
+  const [quandoAg, setQuandoAg] = useState("");
+  const recarregarAg = () => void listarAgendamentos().then(setAgendados).catch(() => setAgendados([]));
+  useEffect(recarregarAg, []);
+  // Quem entra no agendamento: filtro de agência atual, com destino e descrição preenchida nesta semana (a que o servidor usa).
+  const agendar = async () => {
+    const t = new Date(quandoAg).getTime();
+    if (!t || t < Date.now() + 60_000) { toast.error("Escolha um horário futuro."); return; }
+    const sem = await listarSemanas();
+    const diaEnvio = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(t));
+    const semana = segundaDe(addDias(diaEnvio, -1)); // o servidor usa a semana de ontem (dia do envio - 1)
+    const ids = clientes
+      .filter((c) => (agencia === "Todas" || agLabel(c) === agencia) && comDestino?.has(c.id) && sem[c.id]?.descricao?.trim() && sem[c.id].semana === semana)
+      .map((c) => c.id);
+    if (!ids.length) { toast.error("Nenhum cliente com destino e descrição da semana neste filtro."); return; }
+    try { await agendarEnvio(new Date(t).toISOString(), ids); toast.success(`Agendado: ${ids.length} clientes`); setQuandoAg(""); setAgendando(false); recarregarAg(); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível agendar."); }
+  };
 
   const [enviando, setEnviando] = useState<Set<string>>(new Set());
 
@@ -82,6 +103,9 @@ export function EnvioRelatorios({ clientes, gerados, agencias, agLabel, hexDe }:
           <span className="text-xs text-muted-foreground">{lista.length} {lista.length === 1 ? "relatório" : "relatórios"} de hoje</span>
           <Button type="button" variant="outline" onClick={() => setSequencia(true)}>
             <ListOrdered className="mr-1.5 h-4 w-4" />Sequência
+          </Button>
+          <Button type="button" variant="outline" onClick={() => setAgendando(true)}>
+            <CalendarClock className="mr-1.5 h-4 w-4" />Agendar{agendados.length ? ` (${agendados.length})` : ""}
           </Button>
           <Button type="button" disabled={!lista.length || lista.every((c) => enviando.has(c.id))} onClick={() => void enviar(lista.map((c) => c.id))}>
             <Send className="mr-1.5 h-4 w-4" />Enviar todos
@@ -150,6 +174,26 @@ export function EnvioRelatorios({ clientes, gerados, agencias, agLabel, hexDe }:
                 </Button>
               </div>
             </>
+          )}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={agendando} onOpenChange={setAgendando}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle>Agendar envio</DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            No horário, o sistema atualiza os números (7 dias até ontem), a IA adapta as recomendações e envia para {agencia === "Todas" ? "todos os clientes" : `os clientes de ${agencia}`} com destino e descrição da semana. Ninguém é pulado por causa dos números.
+          </p>
+          <input type="datetime-local" value={quandoAg} onChange={(e) => setQuandoAg(e.target.value)} className="rounded-md border bg-background px-3 py-2 text-sm" aria-label="Data e hora do envio" />
+          <Button type="button" onClick={() => void agendar()}><CalendarClock className="mr-1.5 h-4 w-4" />Agendar</Button>
+          {agendados.length > 0 && (
+            <ul className="space-y-1 border-t pt-3 text-sm">
+              {agendados.map((a) => (
+                <li key={a.id} className="flex items-center justify-between gap-2">
+                  <span>{new Date(a.quando).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })} · {a.clientes.length} clientes{a.estado === "rodando" ? " · enviando" : ""}</span>
+                  {a.estado === "agendado" && <Button type="button" size="sm" variant="ghost" onClick={() => void cancelarAgendamento(a.id).then(recarregarAg)}>Cancelar</Button>}
+                </li>
+              ))}
+            </ul>
           )}
         </DialogContent>
       </Dialog>
