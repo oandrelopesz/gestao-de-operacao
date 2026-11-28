@@ -69,6 +69,10 @@ async function mandar(jid: string, m: MensagemEnvio) {
   if (!r.ok) throw new Error(`Evolution ${r.status}: ${(await r.text()).slice(0, 200)}`);
 }
 
+// Cadência fixa pedida pelo André (evita queda do número): 2 s entre as mensagens do mesmo destino, 3 s até o próximo destino.
+const PAUSA_ENTRE_MENSAGENS_MS = 2000;
+const PAUSA_ENTRE_DESTINOS_MS = 3000;
+
 async function enviar(ids: string[], origem: string, forcado: string | null) {
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
   const liberado = Deno.env.get("ENVIO_LIBERADO") === "sim";
@@ -106,12 +110,12 @@ async function enviar(ids: string[], origem: string, forcado: string | null) {
   for (const [jid, g] of grupos) {
     try {
       const msgs = montarMensagens(g.blocos, g.relatorios);
-      for (let i = 0; i < msgs.length; i++) { if (i) await dorme(3000 + Math.random() * 2000); await mandar(jid, msgs[i]); }
+      for (let i = 0; i < msgs.length; i++) { if (i) await dorme(PAUSA_ENTRE_MENSAGENS_MS); await mandar(jid, msgs[i]); }
       for (const id of g.clientes) await log(id, jid, "enviado");
     } catch (e: any) {
       for (const id of g.clientes) await log(id, jid, "falhou", String(e?.message || e).slice(0, 300));
     }
-    await dorme(3000 + Math.random() * 2000);
+    await dorme(PAUSA_ENTRE_DESTINOS_MS);
   }
 }
 
