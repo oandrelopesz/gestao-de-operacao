@@ -186,7 +186,7 @@ export async function sincronizarMeta(periodos: [string, string][]): Promise<{ c
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) throw new Error(j.erro ?? "Falha ao sincronizar a Meta.");
-    return j.resultado as { bm: string; conta?: string; ok: boolean; erro?: string; linhas?: number }[];
+    return j.resultado as { bm: string; conta?: string; conta_id?: string; ok: boolean; erro?: string; linhas?: number }[];
   };
   const { data: bms, error } = await t("relatorios_meta_bms").select("bm").eq("ativa", true);
   if (error) throw new Error(error.message);
@@ -198,7 +198,7 @@ export async function sincronizarMeta(periodos: [string, string][]): Promise<{ c
     for (const [i, [desde, ate]] of janelas.entries()) {
       try {
         for (const r of await chamar({ acao: "sincronizar", desde, ate, bm, periodos: i === 0 ? periodos : [] })) {
-          if (r.ok && r.conta) { vistas.add(`${bm}|${r.conta}`); linhas += r.linhas ?? 0; } else if (!r.ok) erros.push(`${r.conta ?? r.bm}: ${r.erro}`);
+          if (r.ok && r.conta_id) { vistas.add(`${bm}|${r.conta_id}`); linhas += r.linhas ?? 0; } else if (!r.ok) erros.push(`${r.conta ?? r.bm}: ${r.erro}`);
         }
       } catch (e) { erros.push(`${bm}: ${(e as Error).message}`); }
     }

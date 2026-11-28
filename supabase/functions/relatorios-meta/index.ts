@@ -185,8 +185,8 @@ Deno.serve(async (req) => {
               }
             }
             await sb.from("relatorios_contas").update({ ultimo_envio: agora }).eq("id", c.id);
-            resultado.push({ bm, conta: c.conta_nome, ok: true, linhas: rows.length, periodos: periodosGravados, tipos_de_acao: tiposDeAcao(insights), ...(corpo.diagnostico ? { valores: valoresDeAcao(insights, /follow|like|instagram/i), sondas } : {}) });
-          } catch (e) { resultado.push({ bm, conta: c.conta_nome, ok: false, erro: (e as Error).message }); }
+            resultado.push({ bm, conta: c.conta_nome, conta_id: c.conta_id, ok: true, linhas: rows.length, periodos: periodosGravados, tipos_de_acao: tiposDeAcao(insights), ...(corpo.diagnostico ? { valores: valoresDeAcao(insights, /follow|like|instagram/i), sondas } : {}) });
+          } catch (e) { resultado.push({ bm, conta: c.conta_nome, conta_id: c.conta_id, ok: false, erro: (e as Error).message }); }
         }
       }
     } catch (e) { resultado.push({ bm, ok: false, erro: (e as Error).message }); }
