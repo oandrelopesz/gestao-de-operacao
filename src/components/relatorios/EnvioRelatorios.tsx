@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useEstadoF5 } from "@/lib/estadoF5";
 import { toast } from "sonner";
 import { Check, Copy, ListOrdered, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -22,10 +23,12 @@ interface Props {
 
 // Relatórios gerados nas últimas 24 h (listarGerados). Só mostra; o envio pela Evolution entra na próxima etapa.
 export function EnvioRelatorios({ clientes, gerados, agencias, agLabel, hexDe }: Props) {
-  const [agencia, setAgencia] = useState("Todas");
-  const [aberto, setAberto] = useState<ClienteRel | null>(null);
+  const [agencia, setAgencia] = useEstadoF5("envioAgencia", "Todas");
+  const [abertoId, setAbertoId] = useEstadoF5("envioAberto", "");
+  const aberto = useMemo(() => clientes.find((c) => c.id === abertoId) ?? null, [clientes, abertoId]);
+  const setAberto = (c: ClienteRel | null) => setAbertoId(c?.id ?? "");
   const [copiado, setCopiado] = useState(false);
-  const [sequencia, setSequencia] = useState(false);
+  const [sequencia, setSequencia] = useEstadoF5("envioSequencia", false);
   const [comDestino, setComDestino] = useState<Set<string> | null>(null);
   useEffect(() => { void clientesComDestino().then(setComDestino).catch(() => setComDestino(null)); }, []);
 
