@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { addDias, segundaDe } from "@/lib/relatoriosPeriodo";
 import { quando } from "@/components/relatorios/DetalheCliente";
 import { SequenciaEnvio } from "@/components/relatorios/SequenciaEnvio";
-import { agendarEnvio, cancelarAgendamento, clientesComDestino, enviarRelatorios, listarAgendamentos, listarSemanas, resultadoEnvio, type AgendamentoEnvio, type ClienteRel, type GeradoRel } from "@/lib/relatoriosApi";
+import { agendarEnvio, cancelarAgendamento, clientesComDestino, enviarRelatorios, listarAgendamentos, listarSemanas, resultadoEnvio, resumosComFalha, type AgendamentoEnvio, type ClienteRel, type GeradoRel } from "@/lib/relatoriosApi";
 
 // Pula o cabeçalho (título, datas, plataforma) e mostra o começo dos números.
 const previa = (t: string) => t.split(/^[^\p{L}\p{N}\s]{5,}\s*$/mu)[1]?.trim() || t;
@@ -36,7 +36,8 @@ export function EnvioRelatorios({ clientes, gerados, agencias, agLabel, hexDe }:
   const [agendando, setAgendando] = useState(false);
   const [agendados, setAgendados] = useState<AgendamentoEnvio[]>([]);
   const [quandoAg, setQuandoAg] = useState("");
-  const recarregarAg = () => void listarAgendamentos().then(setAgendados).catch(() => setAgendados([]));
+  const [falhasResumo, setFalhasResumo] = useState<string[]>([]);
+  const recarregarAg = () => { void listarAgendamentos().then(setAgendados).catch(() => setAgendados([])); void resumosComFalha().then(setFalhasResumo).catch(() => setFalhasResumo([])); };
   useEffect(recarregarAg, []);
   // Quem entra no agendamento: filtro de agência atual, com destino e descrição preenchida nesta semana (a que o servidor usa).
   const agendar = async () => {
@@ -105,7 +106,7 @@ export function EnvioRelatorios({ clientes, gerados, agencias, agLabel, hexDe }:
             <ListOrdered className="mr-1.5 h-4 w-4" />Sequência
           </Button>
           <Button type="button" variant="outline" onClick={() => setAgendando(true)}>
-            <CalendarClock className="mr-1.5 h-4 w-4" />Agendar{agendados.length ? ` (${agendados.length})` : ""}
+            <CalendarClock className="mr-1.5 h-4 w-4" />Agendar{agendados.length ? ` (${agendados.length})` : ""}{falhasResumo.length ? " ⚠" : ""}
           </Button>
           <Button type="button" disabled={!lista.length || lista.every((c) => enviando.has(c.id))} onClick={() => void enviar(lista.map((c) => c.id))}>
             <Send className="mr-1.5 h-4 w-4" />Enviar todos
@@ -185,6 +186,9 @@ export function EnvioRelatorios({ clientes, gerados, agencias, agLabel, hexDe }:
           </p>
           <input type="datetime-local" value={quandoAg} onChange={(e) => setQuandoAg(e.target.value)} className="rounded-md border bg-background px-3 py-2 text-sm" aria-label="Data e hora do envio" />
           <Button type="button" onClick={() => void agendar()}><CalendarClock className="mr-1.5 h-4 w-4" />Agendar</Button>
+          {falhasResumo.length > 0 && (
+            <p className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs text-destructive">Resumo do envio com problema: {falhasResumo.join(" | ")}</p>
+          )}
           {agendados.length > 0 && (
             <ul className="space-y-1 border-t pt-3 text-sm">
               {agendados.map((a) => (

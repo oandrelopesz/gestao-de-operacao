@@ -343,6 +343,13 @@ export async function listarAgendamentos(): Promise<AgendamentoEnvio[]> {
   return data ?? [];
 }
 
+/** Resumos que não chegaram como esperado nos últimos 3 dias (texto do erro), para aparecer em vermelho. */
+export async function resumosComFalha(): Promise<string[]> {
+  const { data, error } = await t("relatorios_envio_agendamentos").select("quando,resumo_erro").not("resumo_erro", "is", null).gte("quando", new Date(Date.now() - 3 * 864e5).toISOString()).order("quando", { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((x: { quando: string; resumo_erro: string }) => `${new Date(x.quando).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}: ${x.resumo_erro}`);
+}
+
 export async function agendarEnvio(quando: string, clientes: string[]): Promise<void> {
   ok(await t("relatorios_envio_agendamentos").insert({ quando, clientes }));
 }

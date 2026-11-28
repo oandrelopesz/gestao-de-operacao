@@ -190,12 +190,19 @@ Não saíram:
 
 Enviados sem recomendações (IA falhou): ${semRec.join(", ")}` : "";
   const jid = Deno.env.get("ENVIO_RESUMO_JID") || lista("ENVIO_TESTE_JIDS").find((j) => j.endsWith("@g.us"));
-  // Instância própria do resumo ("André Lopes - API"), para não sair pelo número que envia aos clientes; sem ela, usa a de sempre.
+  // Instância própria do resumo ("André Lopes - API"), para não sair pelo número que envia aos clientes. Se ela falhar, tenta a de envio
+  // e a falha fica gravada no agendamento (o André vê em vermelho na tela Agendar).
   const inst = Deno.env.get("RESUMO_INSTANCE"), chave = Deno.env.get("RESUMO_INSTANCE_KEY");
+  let falha = "";
   if (jid && inst && chave) {
     const r = await fetch(`${Deno.env.get("EVOLUTION_URL")}/message/sendText/${encodeURIComponent(inst)}`, { method: "POST", headers: { apikey: chave, "Content-Type": "application/json" }, body: JSON.stringify({ number: jid, text: texto + aviso }) }).catch((e) => e);
-    if (!(r instanceof Response) || !r.ok) console.error("resumo", r instanceof Response ? r.status : r?.message);
-  } else if (jid) await mandar(jid, { tipo: "texto", texto: texto + aviso }).catch((e) => console.error("resumo", e?.message || e));
+    if (!(r instanceof Response) || !r.ok) falha = `instância ${inst}: ${r instanceof Response ? r.status : r?.message}`;
+  } else if (!jid) falha = "sem destino do resumo";
+  if (jid && (falha || !(inst && chave))) {
+    const e = await mandar(jid, { tipo: "texto", texto: texto + aviso }).then(() => "", (x) => String(x?.message || x));
+    falha = e ? `${falha ? falha + "; " : ""}instância de envio: ${e}` : falha ? `${falha} (saiu pela instância de envio)` : "";
+  }
+  if (falha) { console.error("resumo", falha); await sb.from("relatorios_envio_agendamentos").update({ resumo_erro: falha.slice(0, 300) }).eq("id", ag.id); }
 }
 
 Deno.serve(async (req) => {
