@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { filtroClienteDisponivel } from "@/lib/churn";
 import type { Linha, Rede } from "@/lib/relatoriosCalculo";
 import { hojeSP, janelasDoSincronizar } from "@/lib/relatoriosPeriodo";
+import { divergencias, somarBanco } from "@/lib/relatoriosConferir";
 import type { LinhaImport } from "@/lib/relatoriosCsv";
 
 const t = (nome: string) => supabase.from(nome as any) as any;
@@ -31,7 +32,7 @@ export async function listarContas(): Promise<ContaRel[]> {
 
 export async function ligarConta(contaId: string, clienteId: string | null, plataforma: Rede): Promise<void> {
   if (clienteId) ok(await t("relatorios_contas").update({ cliente_id: null }).eq("cliente_id", clienteId).eq("plataforma", plataforma));
-  ok(await t("relatorios_contas").update({ cliente_id: clienteId }).eq("id", contaId));
+  ok(await t("relatorios_contas").update(clienteId ? { cliente_id: clienteId, ativa: true } : { cliente_id: null }).eq("id", contaId)); // ligar já liga a sincronização (a rotina e o botão só leem conta ativa)
 }
 
 export async function criarConta(plataforma: Rede, contaId: string, nome: string, grupo: string): Promise<void> {
@@ -176,7 +177,7 @@ export async function iaDaSemana(descricao: string, relatorio: string, acoes: st
 }
 
 /** Botão "Sincronizar": relê as contas da Meta e grava dia a dia o que a tela mostra (período e comparação) de cada conta ligada a cliente, mais o alcance dos `periodos` (alcance não se soma dia a dia). Uma chamada por BM e janela, para não estourar o tempo da função. */
-export async function sincronizarMeta(periodos: [string, string][]): Promise<{ contas: number; linhas: number; erros: string[] }> {
+export async function sincronizarMeta(periodos: [string, string][]): Promise<{ contas: number; linhas: number; erros: string[]; conferidas: number; divergentes: string[] }> {
   const { data: sessao } = await supabase.auth.getSession();
   if (!sessao.session) throw new Error("Sessão expirada. Entre de novo.");
   const chamar = async (corpo: object) => {
@@ -202,7 +203,24 @@ export async function sincronizarMeta(periodos: [string, string][]): Promise<{ c
       } catch (e) { erros.push(`${bm}: ${(e as Error).message}`); }
     }
   }
-  return { contas: vistas.size, linhas, erros: [...new Set(erros)] };
+  // Conferência: a Meta agora x o que ficou gravado, por campanha. Só leitura; diferença real aparece com o nome da conta.
+  let conferidas = 0; const divergentes: string[] = [];
+  const fila = [...vistas];
+  await Promise.all([0, 1, 2].map(async () => {
+    for (let k = fila.shift(); k; k = fila.shift()) {
+      const [bm, conta] = k.split("|");
+      try {
+        const r = (await chamar({ acao: "conferir", bm, conta, periodos }))[0] as unknown as { ok: boolean; erro?: string; conta?: string; periodos?: Record<string, Record<string, Record<string, number>>>; indicadores?: Record<string, string> };
+        if (!r?.ok) { erros.push(`conferência ${conta}: ${r?.erro ?? "sem resposta"}`); continue; }
+        const { data: c } = await t("relatorios_contas").select("id").eq("plataforma", "meta").eq("conta_id", conta).maybeSingle();
+        const linhasBanco = await linhasDaConta(c.id, periodos.map((p) => p[0]).sort()[0], periodos.map((p) => p[1]).sort().at(-1)!);
+        const dif = periodos.flatMap(([ini, fim]) => divergencias(somarBanco(linhasBanco, ini, fim), r.periodos?.[`${ini}|${fim}`] ?? {}, r.indicadores ?? {}));
+        conferidas++;
+        if (dif.length) divergentes.push(`${r.conta ?? conta} (${dif.length})`);
+      } catch (e) { erros.push(`conferência ${conta}: ${(e as Error).message}`); }
+    }
+  }));
+  return { contas: vistas.size, linhas, erros: [...new Set(erros)], conferidas, divergentes };
 }
 
 /** Pede à função que releia na Meta as contas que cada token enxerga (contas atribuídas há pouco passam a aparecer). Falha não trava a tela. */
