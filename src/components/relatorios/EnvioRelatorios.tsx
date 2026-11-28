@@ -7,7 +7,7 @@ import { agenciaBadgeStyle } from "@/lib/agencias";
 import { cn } from "@/lib/utils";
 import { quando } from "@/components/relatorios/DetalheCliente";
 import { SequenciaEnvio } from "@/components/relatorios/SequenciaEnvio";
-import { clientesComDestino, type ClienteRel, type GeradoRel } from "@/lib/relatoriosApi";
+import { clientesComDestino, enviarRelatorios, resultadoEnvio, type ClienteRel, type GeradoRel } from "@/lib/relatoriosApi";
 
 // Pula o cabeçalho (título, datas, plataforma) e mostra o começo dos números.
 const previa = (t: string) => t.split(/^[^\p{L}\p{N}\s]{5,}\s*$/mu)[1]?.trim() || t;
@@ -28,6 +28,34 @@ export function EnvioRelatorios({ clientes, gerados, agencias, agLabel, hexDe }:
   const [sequencia, setSequencia] = useState(false);
   const [comDestino, setComDestino] = useState<Set<string> | null>(null);
   useEffect(() => { void clientesComDestino().then(setComDestino).catch(() => setComDestino(null)); }, []);
+
+  const [enviando, setEnviando] = useState<Set<string>>(new Set());
+
+  // Dispara o envio e acompanha o log até todos terem resultado (máx. 6 min).
+  const enviar = async (ids: string[]) => {
+    const novos = ids.filter((i) => !enviando.has(i));
+    if (!novos.length) return;
+    const desde = new Date().toISOString();
+    setEnviando((s) => new Set([...s, ...novos]));
+    const fim = (feitos: string[]) => setEnviando((s) => { const n = new Set(s); feitos.forEach((i) => n.delete(i)); return n; });
+    try { await enviarRelatorios(novos); } catch (e) { fim(novos); toast.error(e instanceof Error ? e.message : "Falha ao enviar."); return; }
+    toast.info(`Enviando ${novos.length} ${novos.length === 1 ? "relatório" : "relatórios"}...`);
+    const nome = (id: string) => clientes.find((c) => c.id === id)?.nome ?? id;
+    let falta = [...novos];
+    for (let i = 0; i < 90 && falta.length; i++) {
+      await new Promise((r) => setTimeout(r, 4000));
+      const res = await resultadoEnvio(falta, desde).catch(() => ({}) as Record<string, { status: string; erro: string | null }>);
+      for (const id of Object.keys(res)) {
+        const { status, erro } = res[id];
+        if (status === "enviado") toast.success(`${nome(id)}: enviado`);
+        else toast.error(`${nome(id)}: ${status}${erro ? ` (${erro})` : ""}`);
+      }
+      falta = falta.filter((id) => !res[id]);
+      fim(Object.keys(res));
+    }
+    fim(falta);
+    if (falta.length) toast.warning(`Sem resposta de ${falta.length}. Veja o histórico de envios.`);
+  };
 
   const lista = useMemo(
     () => clientes
@@ -52,7 +80,7 @@ export function EnvioRelatorios({ clientes, gerados, agencias, agLabel, hexDe }:
           <Button type="button" variant="outline" onClick={() => setSequencia(true)}>
             <ListOrdered className="mr-1.5 h-4 w-4" />Sequência
           </Button>
-          <Button disabled title="Envio pela Evolution ainda não ligado">
+          <Button type="button" disabled={!lista.length || lista.every((c) => enviando.has(c.id))} onClick={() => void enviar(lista.map((c) => c.id))}>
             <Send className="mr-1.5 h-4 w-4" />Enviar todos
           </Button>
         </div>
@@ -82,7 +110,7 @@ export function EnvioRelatorios({ clientes, gerados, agencias, agLabel, hexDe }:
                   <Button type="button" size="icon" variant="outline" className="h-8 w-8" title="Copiar" aria-label={`Copiar relatório de ${c.nome}`} onClick={() => void copiar(g.texto, true)}>
                     <Copy className="h-4 w-4" />
                   </Button>
-                  <Button type="button" size="icon" className="h-8 w-8" disabled title="Envio pela Evolution ainda não ligado" aria-label={`Enviar relatório de ${c.nome}`}>
+                  <Button type="button" size="icon" className="h-8 w-8" disabled={enviando.has(c.id)} title="Enviar por WhatsApp" onClick={() => void enviar([c.id])} aria-label={`Enviar relatório de ${c.nome}`}>
                     <Send className="h-4 w-4" />
                   </Button>
                 </div>
@@ -114,7 +142,7 @@ export function EnvioRelatorios({ clientes, gerados, agencias, agLabel, hexDe }:
                 <Button variant="outline" onClick={() => void copiar(gerados[aberto.id].texto)}>
                   {copiado ? <Check className="mr-1.5 h-4 w-4" /> : <Copy className="mr-1.5 h-4 w-4" />}{copiado ? "Copiado" : "Copiar"}
                 </Button>
-                <Button disabled title="Envio pela Evolution ainda não ligado">
+                <Button disabled={enviando.has(aberto.id)} onClick={() => void enviar([aberto.id])}>
                   <Send className="mr-1.5 h-4 w-4" />Enviar por WhatsApp
                 </Button>
               </div>

@@ -301,3 +301,17 @@ export async function aplicarSequenciaAosClientes(clienteIds: string[], blocos: 
   ok(await t("relatorios_envio_sequencias").insert(clienteIds.map((cliente_id) => ({ cliente_id, blocos: b }))));
   ok(await t("relatorios_envio_destinos").update({ sequencia_modo: "propria" }).in("cliente_id", clienteIds));
 }
+
+/** Manda os relatórios gerados pela função de envio (Evolution). Responde na hora; o resultado vai para o log. */
+export async function enviarRelatorios(clientes: string[]): Promise<void> {
+  await chamarFuncao("relatorios-envio", JSON.stringify({ acao: "enviar", clientes, origem: "botao" }), "application/json", "Não foi possível iniciar o envio.");
+}
+
+/** Última linha do log de cada cliente criada depois de `desde` (ISO). Serve para acompanhar o envio. */
+export async function resultadoEnvio(clientes: string[], desde: string): Promise<Record<string, { status: string; erro: string | null }>> {
+  const { data, error } = await t("relatorios_envio_log").select("cliente_id,status,erro,criado_em").in("cliente_id", clientes).gte("criado_em", desde).order("criado_em", { ascending: true });
+  if (error) throw error;
+  const r: Record<string, { status: string; erro: string | null }> = {};
+  for (const x of data ?? []) r[x.cliente_id] = { status: x.status, erro: x.erro };
+  return r;
+}
