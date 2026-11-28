@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Check, Copy, Send } from "lucide-react";
+import { Check, Copy, ListOrdered, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { agenciaBadgeStyle } from "@/lib/agencias";
 import { cn } from "@/lib/utils";
 import { quando } from "@/components/relatorios/DetalheCliente";
+import { SequenciaEnvio } from "@/components/relatorios/SequenciaEnvio";
 import { clientesComDestino, type ClienteRel, type GeradoRel } from "@/lib/relatoriosApi";
 
 // Pula o cabeçalho (título, datas, plataforma) e mostra o começo dos números.
@@ -24,6 +25,7 @@ export function EnvioRelatorios({ clientes, gerados, agencias, agLabel, hexDe }:
   const [agencia, setAgencia] = useState("Todas");
   const [aberto, setAberto] = useState<ClienteRel | null>(null);
   const [copiado, setCopiado] = useState(false);
+  const [sequencia, setSequencia] = useState(false);
   const [comDestino, setComDestino] = useState<Set<string> | null>(null);
   useEffect(() => { void clientesComDestino().then(setComDestino).catch(() => setComDestino(null)); }, []);
 
@@ -91,6 +93,8 @@ export function EnvioRelatorios({ clientes, gerados, agencias, agLabel, hexDe }:
           );
         })}
       </div>
+
+      <SequenciaEnvio aberto={sequencia} onFechar={() => setSequencia(false)} clientes={clientes} agencias={agencias} agLabel={agLabel} agenciaInicial={agencia} />
 
       <Dialog open={!!aberto} onOpenChange={(v) => { if (!v) setAberto(null); }}>
         <DialogContent className="max-h-[85vh] max-w-2xl overflow-hidden">

@@ -256,3 +256,48 @@ export async function gruposAtualizadosEm(): Promise<string | null> {
   if (error) throw error;
   return data?.[0]?.atualizado_em ?? null;
 }
+
+/* ---------- Envio: sequência fixa de mensagens (por agência) e modelos ---------- */
+import { normalizarBlocos, type BlocoEnvio } from "@/lib/relatoriosEnvioBlocos";
+export type { BlocoEnvio } from "@/lib/relatoriosEnvioBlocos";
+export interface ModeloEnvio { id: string; nome: string; blocos: BlocoEnvio[] }
+
+export async function sequenciaDaAgencia(agencia: string): Promise<BlocoEnvio[]> {
+  const { data, error } = await t("relatorios_envio_sequencias").select("blocos").eq("agencia", agencia).maybeSingle();
+  if (error) throw error;
+  return normalizarBlocos(data?.blocos);
+}
+
+export async function salvarSequenciaAgencia(agencia: string, blocos: BlocoEnvio[]): Promise<void> {
+  const b = normalizarBlocos(blocos);
+  const { data, error } = await t("relatorios_envio_sequencias").select("id").eq("agencia", agencia).maybeSingle();
+  if (error) throw error;
+  const agora = new Date().toISOString();
+  if (data) ok(await t("relatorios_envio_sequencias").update({ blocos: b, atualizado_em: agora }).eq("id", data.id));
+  else ok(await t("relatorios_envio_sequencias").insert({ agencia, blocos: b }));
+}
+
+export async function listarModelosEnvio(): Promise<ModeloEnvio[]> {
+  const { data, error } = await t("relatorios_envio_modelos").select("id, nome, blocos").order("nome");
+  if (error) throw error;
+  return (data ?? []).map((m: ModeloEnvio) => ({ ...m, blocos: normalizarBlocos(m.blocos) }));
+}
+
+export async function salvarModeloEnvio(nome: string, blocos: BlocoEnvio[], id?: string): Promise<void> {
+  const linha = { nome: nome.trim(), blocos: normalizarBlocos(blocos), atualizado_em: new Date().toISOString() };
+  if (id) ok(await t("relatorios_envio_modelos").update(linha).eq("id", id));
+  else ok(await t("relatorios_envio_modelos").insert(linha));
+}
+
+export async function apagarModeloEnvio(id: string): Promise<void> {
+  ok(await t("relatorios_envio_modelos").delete().eq("id", id));
+}
+
+/** Aplica os blocos como sequência própria de cada cliente (substitui a que existia). Quem já tem destino passa a usar a própria. */
+export async function aplicarSequenciaAosClientes(clienteIds: string[], blocos: BlocoEnvio[]): Promise<void> {
+  if (!clienteIds.length) return;
+  const b = normalizarBlocos(blocos);
+  ok(await t("relatorios_envio_sequencias").delete().in("cliente_id", clienteIds));
+  ok(await t("relatorios_envio_sequencias").insert(clienteIds.map((cliente_id) => ({ cliente_id, blocos: b }))));
+  ok(await t("relatorios_envio_destinos").update({ sequencia_modo: "propria" }).in("cliente_id", clienteIds));
+}
