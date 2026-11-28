@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 // Mesma lista de scripts/copiar-libs-edge.mjs
 const LIBS = [
   "bancoLeads", "crmAgenda", "crmColunas", "crmFormato", "crmMovimento", "crmPontos", "crmTentativas", "crmTipos",
-  "planilhaCrm",
+  "planilhaCrm", "relatoriosCalculo", "relatoriosEnvioBlocos", "relatoriosFormato", "relatoriosMontar", "relatoriosPeriodo",
 ];
 const ler = (p: string) => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
 

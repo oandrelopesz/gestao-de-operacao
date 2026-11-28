@@ -10,6 +10,7 @@
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.21.0";
 import { acessoLiberado } from "../_comum/acesso.ts";
+import { gerarParaCliente } from "./gerar.ts";
 import { montarMensagens, type BlocoEnvio, type MensagemEnvio } from "../_shared/relatoriosEnvioBlocos.ts";
 
 const cors = {
@@ -160,6 +161,12 @@ Deno.serve(async (req) => {
     // @ts-ignore EdgeRuntime existe no Supabase
     EdgeRuntime.waitUntil(enviar(ids, origem, forcado, typeof corpo.fim_ms === "number" && corpo.fim_ms > Date.now() ? Math.min(corpo.fim_ms, Date.now() + LIMITE_TOTAL_MS) : undefined).catch((e) => console.error("enviar", e?.message || e)));
     return json(202, { ok: true, aceitos: ids.length });
+  }
+  if (acao === "gerar_teste") {
+    // Só gera e devolve o texto (com a IA); não grava nem envia nada. Serve para validar a geração no servidor.
+    if (typeof corpo.cliente !== "string") return json(400, { ok: false, erro: "Informe o cliente." });
+    const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+    return json(200, { ok: true, ...(await gerarParaCliente(sb, corpo.cliente)) });
   }
   if (acao === "atualizar_grupos") {
     // @ts-ignore EdgeRuntime existe no Supabase
