@@ -184,8 +184,14 @@ async function fechar(sb: any, ag: any) {
 Não saíram:
 ` + ruins.map((x: any) => `- ${nome.get(x.id) ?? x.id}: ${x.l ? `${x.l.status}${x.l.erro ? ` (${x.l.erro})` : ""}` : "sem resultado"}`).join("
 ") : "");
+  // IA falhou na geração: o relatório saiu sem a seção de recomendações
+  const { data: gs } = await sb.from("relatorios_gerados").select("cliente_id, texto").in("cliente_id", ag.clientes);
+  const semRec = (gs ?? []).filter((g: any) => ult.get(g.cliente_id)?.status === "enviado" && !String(g.texto).includes("Recomendações")).map((g: any) => nome.get(g.cliente_id) ?? g.cliente_id);
+  const aviso = semRec.length ? `
+
+Enviados sem recomendações (IA falhou): ${semRec.join(", ")}` : "";
   const jid = Deno.env.get("ENVIO_RESUMO_JID") || lista("ENVIO_TESTE_JIDS").find((j) => j.endsWith("@g.us"));
-  if (jid) await mandar(jid, { tipo: "texto", texto }).catch((e) => console.error("resumo", e?.message || e));
+  if (jid) await mandar(jid, { tipo: "texto", texto: texto + aviso }).catch((e) => console.error("resumo", e?.message || e));
 }
 
 Deno.serve(async (req) => {
