@@ -146,6 +146,28 @@ async function enviar(ids: string[], origem: string, forcado: string | null, fim
   }
 }
 
+// Agendamento: gera o relatório de cada cliente no servidor (5 por vez), grava em relatorios_gerados e dispara o envio.
+// ponytail: não espera o dado do dia chegar (usa o que há até ontem); esperar até 2 h se for preciso medir atraso.
+async function rodarAgendamento(ag: any) {
+  const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  const ids: string[] = ag.clientes ?? [], prontos: string[] = [];
+  for (let i = 0; i < ids.length; i += 5) {
+    await Promise.all(ids.slice(i, i + 5).map(async (id) => {
+      try {
+        const g: any = await gerarParaCliente(sb, id);
+        if (g.erro) throw new Error(g.erro);
+        const { error } = await sb.from("relatorios_gerados").upsert({ cliente_id: id, texto: g.texto, ini: g.ini, fim: g.fim, plataformas: g.plataformas, criado_em: new Date().toISOString() });
+        if (error) throw new Error(error.message);
+        prontos.push(id);
+      } catch (e: any) {
+        await sb.from("relatorios_envio_log").insert({ cliente_id: id, origem: "agendado", status: "falhou", erro: `geração: ${String(e?.message || e).slice(0, 250)}`, agendamento_id: ag.id });
+      }
+    }));
+  }
+  if (prontos.length) await enviar(prontos, "agendado", ag.destino_teste ?? null);
+  await sb.from("relatorios_envio_agendamentos").update({ estado: "feito" }).eq("id", ag.id);
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json(405, { ok: false, erro: "Use POST." });
@@ -161,6 +183,17 @@ Deno.serve(async (req) => {
     // @ts-ignore EdgeRuntime existe no Supabase
     EdgeRuntime.waitUntil(enviar(ids, origem, forcado, typeof corpo.fim_ms === "number" && corpo.fim_ms > Date.now() ? Math.min(corpo.fim_ms, Date.now() + LIMITE_TOTAL_MS) : undefined).catch((e) => console.error("enviar", e?.message || e)));
     return json(202, { ok: true, aceitos: ids.length });
+  }
+  if (acao === "tick") {
+    // Chamado a cada minuto pelo cron. Pega os agendamentos vencidos e marca 'rodando' antes de começar (não roda duas vezes).
+    const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+    const { data } = await sb.from("relatorios_envio_agendamentos").update({ estado: "rodando", iniciado_em: new Date().toISOString() })
+      .eq("estado", "agendado").lte("quando", new Date().toISOString()).select();
+    for (const ag of data ?? []) {
+      // @ts-ignore EdgeRuntime existe no Supabase
+      EdgeRuntime.waitUntil(rodarAgendamento(ag).catch((e) => console.error("agendamento", e?.message || e)));
+    }
+    return json(200, { ok: true, iniciados: (data ?? []).length });
   }
   if (acao === "gerar_teste") {
     // Só gera e devolve o texto (com a IA); não grava nem envia nada. Serve para validar a geração no servidor.
