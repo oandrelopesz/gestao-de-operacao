@@ -9,7 +9,7 @@ import { quando } from "@/components/relatorios/DetalheCliente";
 import type { ClienteRel, GeradoRel } from "@/lib/relatoriosApi";
 
 // Pula o cabeçalho (título, datas, plataforma) e mostra o começo dos números.
-const previa = (t: string) => t.split(/^[_\-─]{5,}\s*$/m)[1]?.trim() || t;
+const previa = (t: string) => t.split(/^[^\p{L}\p{N}\s]{5,}\s*$/mu)[1]?.trim() || t;
 
 interface Props {
   clientes: ClienteRel[];
