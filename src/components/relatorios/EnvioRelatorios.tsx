@@ -32,8 +32,8 @@ export function EnvioRelatorios({ clientes, gerados, agencias, agLabel, hexDe }:
     [clientes, gerados, agencia, agLabel, agencias],
   );
 
-  const copiar = async (texto: string) => {
-    try { await navigator.clipboard.writeText(texto); setCopiado(true); setTimeout(() => setCopiado(false), 1500); }
+  const copiar = async (texto: string, aviso = false) => {
+    try { await navigator.clipboard.writeText(texto); if (aviso) toast.success("Copiado"); else { setCopiado(true); setTimeout(() => setCopiado(false), 1500); } }
     catch { toast.error("Não foi possível copiar. Selecione o texto e copie à mão."); }
   };
 
@@ -58,18 +58,31 @@ export function EnvioRelatorios({ clientes, gerados, agencias, agLabel, hexDe }:
           const g = gerados[c.id];
           const hex = hexDe(agLabel(c));
           return (
-            <button
-              key={c.id} type="button" onClick={() => setAberto(c)}
-              className="flex min-h-40 min-w-0 flex-col gap-2 rounded-lg border bg-card p-3 text-left hover:brightness-110"
+            <div
+              key={c.id} role="button" tabIndex={0} onClick={() => setAberto(c)}
+              onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setAberto(c); } }}
+              className="flex min-h-40 min-w-0 cursor-pointer flex-col gap-2 rounded-lg border bg-card p-3 text-left hover:brightness-110"
             >
               <div className="flex items-start gap-2">
-                <span aria-hidden className="mt-1.5 h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: hex ?? "currentColor" }} />
-                <span className="min-w-0 flex-1 truncate font-medium">{c.nome}</span>
-                <span className="shrink-0 rounded border px-1.5 text-[10px]" style={agenciaBadgeStyle(hex)}>{agLabel(c)}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-2">
+                    <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: hex ?? "currentColor" }} />
+                    <span className="min-w-0 truncate font-medium">{c.nome}</span>
+                  </div>
+                  <span className="mt-1 inline-block rounded border px-1.5 text-[10px]" style={agenciaBadgeStyle(hex)}>{agLabel(c)}</span>
+                </div>
+                <div className="flex shrink-0 gap-1" onClick={(e) => e.stopPropagation()}>
+                  <Button type="button" size="icon" variant="outline" className="h-8 w-8" title="Copiar" aria-label={`Copiar relatório de ${c.nome}`} onClick={() => void copiar(g.texto, true)}>
+                    <Copy className="h-4 w-4" />
+                  </Button>
+                  <Button type="button" size="icon" className="h-8 w-8" disabled title="Envio pela Evolution ainda não ligado" aria-label={`Enviar relatório de ${c.nome}`}>
+                    <Send className="h-4 w-4" />
+                  </Button>
+                </div>
               </div>
               <p className="line-clamp-5 whitespace-pre-line text-xs text-muted-foreground">{previa(g.texto)}</p>
               <span className="mt-auto text-[10px] text-muted-foreground">gerado {quando(g.criado_em)}</span>
-            </button>
+            </div>
           );
         })}
       </div>
