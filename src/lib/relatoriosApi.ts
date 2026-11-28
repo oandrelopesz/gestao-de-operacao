@@ -216,3 +216,43 @@ export async function atualizarContasMeta(): Promise<void> {
     });
   } catch { /* segue com as contas já gravadas */ }
 }
+
+/* ---------- Envio pelo WhatsApp (Evolution): destino de cada cliente ---------- */
+export interface GrupoEnvio { jid: string; nome: string; membros: number | null }
+export interface DestinoEnvio { jid: string; nome: string; tipo: "grupo" | "contato" }
+
+export async function listarGruposEnvio(): Promise<GrupoEnvio[]> {
+  const { data, error } = await t("relatorios_envio_grupos").select("jid, nome, membros").order("nome").range(0, 4999);
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function destinoDoCliente(clienteId: string): Promise<DestinoEnvio | null> {
+  const { data, error } = await t("relatorios_envio_destinos").select("jid, nome, tipo").eq("cliente_id", clienteId).maybeSingle();
+  if (error) throw error;
+  return data ?? null;
+}
+
+export async function salvarDestino(clienteId: string, d: DestinoEnvio | null): Promise<void> {
+  if (!d) { ok(await t("relatorios_envio_destinos").delete().eq("cliente_id", clienteId)); return; }
+  ok(await t("relatorios_envio_destinos").upsert({ cliente_id: clienteId, jid: d.jid, nome: d.nome, tipo: d.tipo, atualizado_em: new Date().toISOString() }));
+}
+
+/** Clientes que já têm destino (para marcar "Sem grupo" no Envio). */
+export async function clientesComDestino(): Promise<Set<string>> {
+  const { data, error } = await t("relatorios_envio_destinos").select("cliente_id");
+  if (error) throw error;
+  return new Set((data ?? []).map((x: { cliente_id: string }) => x.cliente_id));
+}
+
+/** Pede à função para reler os grupos do número na Evolution (leva ~2 min, em segundo plano). */
+export async function atualizarGruposEnvio(): Promise<void> {
+  await chamarFuncao("relatorios-envio", JSON.stringify({ acao: "atualizar_grupos" }), "application/json", "Não foi possível atualizar os grupos.");
+}
+
+/** Mais recente `atualizado_em` do cache de grupos, para saber quando a atualização terminou. */
+export async function gruposAtualizadosEm(): Promise<string | null> {
+  const { data, error } = await t("relatorios_envio_grupos").select("atualizado_em").order("atualizado_em", { ascending: false }).limit(1);
+  if (error) throw error;
+  return data?.[0]?.atualizado_em ?? null;
+}

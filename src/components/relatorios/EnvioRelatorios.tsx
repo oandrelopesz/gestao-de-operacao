@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Check, Copy, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { agenciaBadgeStyle } from "@/lib/agencias";
 import { cn } from "@/lib/utils";
 import { quando } from "@/components/relatorios/DetalheCliente";
-import type { ClienteRel, GeradoRel } from "@/lib/relatoriosApi";
+import { clientesComDestino, type ClienteRel, type GeradoRel } from "@/lib/relatoriosApi";
 
 // Pula o cabeçalho (título, datas, plataforma) e mostra o começo dos números.
 const previa = (t: string) => t.split(/^[^\p{L}\p{N}\s]{5,}\s*$/mu)[1]?.trim() || t;
@@ -24,6 +24,8 @@ export function EnvioRelatorios({ clientes, gerados, agencias, agLabel, hexDe }:
   const [agencia, setAgencia] = useState("Todas");
   const [aberto, setAberto] = useState<ClienteRel | null>(null);
   const [copiado, setCopiado] = useState(false);
+  const [comDestino, setComDestino] = useState<Set<string> | null>(null);
+  useEffect(() => { void clientesComDestino().then(setComDestino).catch(() => setComDestino(null)); }, []);
 
   const lista = useMemo(
     () => clientes
@@ -81,7 +83,10 @@ export function EnvioRelatorios({ clientes, gerados, agencias, agLabel, hexDe }:
                 </div>
               </div>
               <p className="line-clamp-5 whitespace-pre-line text-xs text-muted-foreground">{previa(g.texto)}</p>
-              <span className="mt-auto text-[10px] text-muted-foreground">gerado {quando(g.criado_em)}</span>
+              <div className="mt-auto flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
+                <span>gerado {quando(g.criado_em)}</span>
+                {comDestino && !comDestino.has(c.id) && <span className="rounded border border-amber-500/40 px-1.5 text-amber-600 dark:text-amber-400" title="Escolha o grupo em Configurações do cliente">Sem grupo</span>}
+              </div>
             </div>
           );
         })}

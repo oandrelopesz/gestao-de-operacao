@@ -8,7 +8,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { REDES, NOME_REDE, type Rede } from "@/lib/relatoriosCalculo";
-import { criarConta, ligarConta, type ClienteRel, type ContaRel } from "@/lib/relatoriosApi";
+import { criarConta, destinoDoCliente, ligarConta, salvarDestino, type ClienteRel, type ContaRel, type DestinoEnvio as Destino } from "@/lib/relatoriosApi";
+import { DestinoEnvio } from "./DestinoEnvio";
 import { Logo } from "./Logo";
 
 export const GRUPO_ROTULO: Record<Rede, string> = { meta: "Business Manager", google: "Login do Google", tiktok: "Business Center" };
@@ -24,7 +25,14 @@ export function ConfigCliente({ aberto, onFechar, cliente, contas, clientes, onS
   for (const c of contas) if (c.cliente_id === cliente.id) atual[c.plataforma] = c.id;
   const [v, setV] = useState<Ligacao>(atual);
   const [salvando, setSalvando] = useState(false);
+  const [dest, setDest] = useState<Destino | null>(null);
+  const [destOriginal, setDestOriginal] = useState<Destino | null>(null);
   useEffect(() => { if (aberto) setV(atual); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [aberto, cliente.id]);
+  useEffect(() => {
+    if (!aberto) return;
+    setDest(null); setDestOriginal(null);
+    void destinoDoCliente(cliente.id).then((d) => { setDest(d); setDestOriginal(d); }).catch(() => toast.error("Não foi possível ler o destino do WhatsApp."));
+  }, [aberto, cliente.id]);
 
   const salvar = async () => {
     setSalvando(true);
@@ -34,6 +42,7 @@ export function ConfigCliente({ aberto, onFechar, cliente, contas, clientes, onS
         if (v[r]) await ligarConta(v[r]!, cliente.id, r);
         else if (atual[r]) await ligarConta(atual[r]!, null, r);
       }
+      if (dest?.jid !== destOriginal?.jid) { await salvarDestino(cliente.id, dest); setDestOriginal(dest); }
       await onSalvo();
       if (onVoltar) toast.success("Salvo. Use a setinha para voltar à lista."); else onFechar();
     } catch (e) {
@@ -65,6 +74,10 @@ export function ConfigCliente({ aberto, onFechar, cliente, contas, clientes, onS
               )}
             </div>
           ))}
+          <div className="space-y-1.5 border-t pt-4">
+            <Label>Enviar o relatório para (WhatsApp)</Label>
+            <DestinoEnvio valor={dest} onMudar={setDest} />
+          </div>
         </div>
         <DialogFooter><Button variant="outline" onClick={onFechar}>Cancelar</Button><Button onClick={salvar} disabled={salvando}>Salvar</Button></DialogFooter>
       </DialogContent>
