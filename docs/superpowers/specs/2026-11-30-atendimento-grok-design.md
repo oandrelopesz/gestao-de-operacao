@@ -18,6 +18,10 @@ Sai do Grok: postar sugestões no grupo, vigiar aprovações de hora em hora e e
 - Aviso: aba no sistema + aviso curto no grupo "Mensagens semanais" com o link da aba. O aviso sai pela instância "André Lopes - API", porque mensagem da Business para o próprio André não faz o celular tocar.
 - Entrega do Grok: POST HTTP com JSON e chave própria (testado em 30/11: curl com header funciona dentro das rotinas dele).
 - Menções: o sistema tenta casar "@Nome" com os participantes do grupo; o que não casar sai como texto simples e o cartão avisa.
+- Horário: o Grok entrega as duas rodadas (Effect e Pessoais) entre 5:00 e 6:00 (hoje 5:30 e 6:30).
+- Envio: individual ou em massa, na hora ou agendado para dia e horário, com intervalo aleatório entre mensagens (como o envio de relatórios).
+- Filtro por agência como na aba Relatórios; envio em massa respeita o filtro.
+- "Melhorar com IA" por mensagem, com campo opcional do que mudar.
 - Abordagem: função própria no Supabase (descartadas: o Grok gravar direto no banco, porque exigiria a chave mestra fora do sistema, e o n8n no meio, que é mais uma peça sem ganho).
 
 ## Dados (migration nova, RLS `so_andre` em tudo)
@@ -26,7 +30,10 @@ Sai do Grok: postar sugestões no grupo, vigiar aprovações de hora em hora e e
 - `id uuid pk`, `rodada text` (ex.: `effect-2026-12-01`), `cliente text`, `etiqueta text` (`effect`, `pessoal`, `spike`, `alt`)
 - `chat_nome text`, `chat_tipo text` (`grupo`, `privado`), `telefone text null`, `jid text null` (resolvido pelo sistema ou escolhido pelo André)
 - `texto text` (editável), `texto_original text` (o que o Grok mandou), `motivo text`
-- `estado text` (`pendente`, `enviada`, `descartada`, `falhou`, `substituida`), `erro text null`, `aviso_mencao text null`
+- `cliente_id uuid null` (casado pelo nome ou apelido em `clientes`, para a agência; sem casamento, a agência vem da etiqueta)
+- `estado text` (`pendente`, `agendada`, `enviando`, `enviada`, `descartada`, `falhou`, `substituida`), `erro text null`, `aviso_mencao text null`
+- `agendada_para timestamptz null`, `lote uuid null` (agrupa um envio em massa para o resumo), `enviando_ate timestamptz null` (lease contra dois ticks pegarem a mesma linha)
+- `texto_antes_ia text null` (para desfazer o "Melhorar com IA")
 - `enviada_em timestamptz null`, `criado_em`, `atualizado_em`
 - Índice único parcial: um `pendente` por `lower(cliente)`. Sugestão nova do mesmo cliente marca a antiga como `substituida`.
 
@@ -53,7 +60,12 @@ Duas portas de entrada na mesma função:
   Fecha os alertas abertos daquele chat (ou só do tipo informado). Sem aviso.
 
 **Da aba**, login Google (`acessoLiberado`):
-- `{ "acao": "enviar", "ids": [...] }` envia as sugestões, uma a uma, com 2 a 4 s de intervalo, pela instância Business (`EVOLUTION_INSTANCE`), e grava o resultado em cada linha.
+- `{ "acao": "agendar", "ids": [...], "quando": iso | null }` marca as sugestões como `agendada` para `quando` (null = agora) num `lote` novo. "Enviar" (individual ou em massa) é agendar para agora: tudo sai pela mesma fila.
+- `{ "acao": "cancelar", "ids": [...] }` volta `agendada` para `pendente`.
+- `{ "acao": "melhorar", "id", "pedido"? }` reescreve o texto com IA (Claude Sonnet 5.5, `ANTHROPIC_API_KEY` já cadastrada): corrige, deixa mais claro e no tom do André, aplicando o pedido opcional. Trava igual à da `relatorios-ia`: nenhum número novo que não esteja no texto ou no pedido. Guarda o texto anterior em `texto_antes_ia` e devolve o novo; o André revisa antes de enviar.
+
+**Do cron**, header `x-cron-key` (`acessoLiberado`), a cada minuto (`atendimento-tick`):
+- `{ "acao": "tick" }` pega as `agendada` vencidas (ordem de `agendada_para`), marca `enviando` com lease de 3 min e envia pela instância Business (`EVOLUTION_INSTANCE`), com pausa aleatória de 20 a 60 s entre mensagens, até cerca de 100 s de execução; o resto fica para o próximo minuto. Cada linha guarda o próprio resultado. Quando um `lote` termina, manda o resumo no "Mensagens semanais" ("✅ 18 enviadas, 1 falhou" + link).
 - Editar texto, escolher destino, descartar e resolver alerta são gravações diretas da aba no banco (RLS `so_andre`), sem passar pela função.
 
 Resolução de destino:
@@ -74,6 +86,9 @@ O helper `evo()` da `relatorios-envio` vai para `_comum/evolution.ts`, recebendo
 - Entrada no menu com contador (sugestões pendentes + alertas abertos).
 - Subaba **Sugestões**: cartões separados em Effect e Pessoais, com filtro por etiqueta e busca (`useBusca`). Cada cartão mostra o cliente, o chat de destino (seletor de grupo quando não resolvido), o texto editável com salvamento sozinho, o motivo, o aviso de menção e o estado. Botões **Enviar** e **Descartar**. Seleção em massa no padrão de Demandas e Links, com **Enviar selecionadas**. Enviadas, descartadas e substituídas ficam numa seção recolhida "Histórico (7 dias)".
 - Subaba **Alertas**: lista dos abertos com ícone, cliente, chat, horário da última mensagem, trecho e "há quanto tempo", com o botão **Resolver**. Resolvidos ficam recolhidos com quem resolveu e quando.
+- Filtro por agência (mesmo componente e cores da aba Relatórios) e por estado. Envio e agendamento em massa valem para o que está selecionado dentro do filtro, como no envio de relatórios.
+- Por cartão: **Enviar**, **Agendar** (dia e horário), **Melhorar com IA** (com campo opcional "o que mudar" e botão Desfazer), **Descartar**. Agendadas mostram o horário e o botão Cancelar.
+- Em massa: **Enviar selecionadas** e **Agendar selecionadas** (um dia e horário para todas; a fila espaça os envios sozinha).
 - Atualiza sozinha a cada 60 s e ao voltar para a aba.
 - Visual seguindo as três aparências do sistema; conferido com playwright-cli no desktop e no celular antes do commit.
 
@@ -86,13 +101,13 @@ O helper `evo()` da `relatorios-envio` vai para `_comum/evolution.ts`, recebendo
 
 ## Testes
 
-- `node:test` nas regras puras (`supabase/functions/atendimento/regras.ts`): validar corpo, normalizar nome de chat, montar jid de telefone, achar menções e casar com participantes, checar duplicado, montar texto do aviso.
+- `node:test` nas regras puras (`supabase/functions/atendimento/regras.ts`): validar corpo, normalizar nome de chat, montar jid de telefone, achar menções e casar com participantes, checar duplicado, montar texto do aviso e do resumo, sortear a pausa dentro de 20 a 60 s, escolher as vencidas da fila respeitando o lease, trava de números da IA.
 - Ponta a ponta com a trava ligada: POST de sugestões de teste com destino no grupo "teste de relatorios", aprovação e envio pela aba, conferindo a chegada no grupo de teste e o aviso no "Mensagens semanais". Nunca grupo de cliente.
 - Visual: playwright-cli, desktop e celular.
 
 ## Entrega para o Grok (última etapa)
 
-Depois de a função estar no ar, o André recebe um prompt pronto para mandar ao Grok com a URL, onde guardar a chave, o formato dos três POSTs, a regra liberando a URL na checagem de segurança dele e as mudanças nas rotinas: parar de postar sugestões no grupo, parar o monitor de aprovação, mandar POST nas rodadas de 5:30 e 6:30 e nos alertas, e mandar "resolvido" quando alguém responder.
+Depois de a função estar no ar, o André recebe um prompt pronto para mandar ao Grok com a URL, onde guardar a chave, o formato dos três POSTs, a regra liberando a URL na checagem de segurança dele e as mudanças nas rotinas: parar de postar sugestões no grupo, parar o monitor de aprovação, mudar as duas rodadas para entregar entre 5:00 e 6:00, mandar POST das sugestões e dos alertas, e mandar "resolvido" quando alguém responder.
 
 ## Liberação
 
@@ -100,4 +115,4 @@ Com tudo testado na trava, o André confirma e o secret `ATENDIMENTO_LIBERADO=si
 
 ## Fora do escopo
 
-Pix de terça, registro diário no Obsidian, sugestões automáticas sem o Grok, reescrita por IA dentro da aba (o André edita o texto à mão).
+Pix de terça, registro diário no Obsidian, sugestões automáticas sem o Grok, respostas automáticas sem aprovação.
