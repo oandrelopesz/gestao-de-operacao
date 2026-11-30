@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { CalendarClock, CheckSquare, Headset, Search, Send, Trash2, X } from "lucide-react";
+import { CalendarClock, CheckSquare, Headset, Loader2, Sparkles, Search, Send, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -14,7 +14,7 @@ import { useAgencias } from "@/lib/agencias";
 import { useEstadoF5 } from "@/lib/estadoF5";
 import { useBusca } from "@/lib/useBusca";
 import { cn } from "@/lib/utils";
-import { agendarSugestoes, descartar, listarAlertas, listarGrupos, listarSugestoes, type Alerta, type Sugestao } from "@/lib/atendimentoApi";
+import { agendarSugestoes, descartar, listarAlertas, listarGrupos, listarSugestoes, melhorarTexto, type Alerta, type Sugestao } from "@/lib/atendimentoApi";
 
 export const Route = createFileRoute("/_authenticated/atendimento")({ component: Atendimento });
 
@@ -45,6 +45,9 @@ function Atendimento() {
   const [agendandoIds, setAgendandoIds] = useState<string[] | null>(null);
   const [quando, setQuando] = useState("");
   const [paraDescartar, setParaDescartar] = useState<string[] | null>(null);
+  const [paraIA, setParaIA] = useState<string[] | null>(null);
+  const [pedidoIA, setPedidoIA] = useState("");
+  const [progressoIA, setProgressoIA] = useState<{ feitas: number; total: number } | null>(null);
 
   const recarregar = useCallback(async () => {
     try {
@@ -140,6 +143,24 @@ function Atendimento() {
     } catch (e) { toast.error(msg(e, "Não foi possível descartar.")); }
   };
 
+  // IA em massa: 3 por vez, uma chamada por mensagem (mesma trava de número da individual).
+  const melhorarEmMassa = async () => {
+    if (!paraIA) return;
+    const ids = paraIA; let feitas = 0, falhas = 0;
+    setProgressoIA({ feitas: 0, total: ids.length });
+    const fila = [...ids];
+    const trabalhador = async () => {
+      for (let id = fila.shift(); id; id = fila.shift()) {
+        try { await melhorarTexto(id, pedidoIA); } catch { falhas++; }
+        setProgressoIA({ feitas: ++feitas, total: ids.length });
+      }
+    };
+    await Promise.all([trabalhador(), trabalhador(), trabalhador()]);
+    setProgressoIA(null); setParaIA(null); setPedidoIA("");
+    if (falhas) toast.warning(`${ids.length - falhas} melhoradas, ${falhas} falharam (ficaram como estavam)`); else toast.success(`${ids.length} melhoradas. Revise antes de enviar.`);
+    void recarregar();
+  };
+
   const cartao = (s: Sugestao) => (
     <CartaoSugestao
       key={s.id} s={s} agencia={rotulo(s)} hexAgencia={metaDe(s)?.hex} grupos={grupos}
@@ -225,9 +246,12 @@ function Atendimento() {
               {idsSel.length ? `${idsSel.length} ${idsSel.length === 1 ? "selecionada" : "selecionadas"}` : "Marque as sugestões"}
             </span>
             <div className="ml-auto flex flex-wrap items-center gap-1.5">
-              {selecionaveis.some((s) => !selecionados.has(s.id)) && (
-                <Button size="sm" variant="ghost" className="h-8 text-xs" onClick={() => setSelecionados(new Set([...selecionados, ...selecionaveis.map((s) => s.id)]))}>Selecionar todas do filtro ({selecionaveis.length})</Button>
-              )}
+              {selecionaveis.length > 0 && (selecionaveis.some((s) => !selecionados.has(s.id)) ? (
+                <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => setSelecionados(new Set([...selecionados, ...selecionaveis.map((s) => s.id)]))}>Selecionar todas ({selecionaveis.length})</Button>
+              ) : (
+                <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => setSelecionados(new Set())}>Limpar seleção</Button>
+              ))}
+              <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" disabled={!idsSel.length} onClick={() => { setPedidoIA(""); setParaIA(idsSel); }}><Sparkles size={13} /> Melhorar com IA</Button>
               <Button size="sm" className="h-8 gap-1.5 text-xs" disabled={!idsSel.length} onClick={() => void enviar(idsSel)}><Send size={13} /> Enviar selecionadas</Button>
               <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" disabled={!idsSel.length} onClick={() => abrirAgendar(idsSel)}><CalendarClock size={13} /> Agendar selecionadas</Button>
               <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs text-destructive hover:text-destructive" disabled={!idsSel.length} onClick={() => setParaDescartar(idsSel)}><Trash2 size={13} /> Descartar selecionadas</Button>
@@ -243,6 +267,17 @@ function Atendimento() {
           <p className="text-sm text-muted-foreground">No horário escolhido as mensagens saem uma a uma, com pausa de 20 a 60 s entre elas.</p>
           <input type="datetime-local" value={quando} onChange={(e) => setQuando(e.target.value)} className="rounded-md border bg-background px-3 py-2 text-sm" aria-label="Data e hora do envio" />
           <Button type="button" onClick={() => void confirmarAgendar()}><CalendarClock className="mr-1.5 h-4 w-4" />Agendar</Button>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!paraIA} onOpenChange={(v) => { if (!v && !progressoIA) setParaIA(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle>Melhorar {paraIA?.length} {paraIA?.length === 1 ? "mensagem" : "mensagens"} com IA</DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground">O texto de cada cartão é reescrito e fica para você revisar. Nada é enviado. Cada cartão tem Desfazer. A IA não inventa número: só usa os que estão no texto ou no seu pedido.</p>
+          <Input value={pedidoIA} onChange={(e) => setPedidoIA(e.target.value)} placeholder="O que mudar em todas? (opcional)" aria-label="O que mudar em todas" disabled={!!progressoIA} />
+          <Button type="button" disabled={!!progressoIA} onClick={() => void melhorarEmMassa()}>
+            {progressoIA ? <><Loader2 className="mr-1.5 h-4 w-4 animate-spin" />{progressoIA.feitas} de {progressoIA.total}</> : <><Sparkles className="mr-1.5 h-4 w-4" />Melhorar</>}
+          </Button>
         </DialogContent>
       </Dialog>
 
