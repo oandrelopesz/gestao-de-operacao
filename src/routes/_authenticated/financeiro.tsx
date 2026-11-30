@@ -99,6 +99,23 @@ import { useAgencias } from "@/lib/agencias";
 import { useBusca } from "@/lib/useBusca";
 import { MensagemBusca } from "@/components/MensagemBusca";
 import { useEstadoF5 } from "@/lib/estadoF5";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+
+const TITULO_CARTAO = {
+  previsto: "Previsto",
+  recebido: "Já recebido",
+  isento: "Isento",
+  emAberto: "Em aberto",
+  atrasado: "Atrasado (acumulado)",
+} as const;
+const TEXTO_SITUACAO: Record<string, string> = {
+  recebido: "Recebido",
+  parcial: "Parcial",
+  isento: "Isento",
+  atrasado: "Atrasado",
+  pendente: "Pendente",
+  a_vencer: "A vencer",
+};
 
 // ?mes=AAAA-MM: o mês mostrado na aba. Sem ele (o link de sempre, /financeiro) ou inválido, vale o mês atual.
 export const Route = createFileRoute("/_authenticated/financeiro")({
@@ -377,6 +394,22 @@ function FinanceiroPage() {
     };
   }, [porFonte, data, mesAtual]);
 
+  // Cartão clicado: lista as etapas (parcelas) que compõem aquele número
+  const [cartao, setCartao] = useState<keyof typeof TITULO_CARTAO | null>(null);
+  const etapasDoCartao = useMemo(() => {
+    if (!cartao) return [];
+    const nomes = new Map(data.map((f) => [f.fonte_id, f.nome]));
+    const todas = [...cobrancasPorFonte.entries()].flatMap(([fonteId, cs]) =>
+      cs.map((c) => ({ ...c, fonteId, fonteNome: nomes.get(fonteId) ?? "" })),
+    );
+    if (cartao === "atrasado") return atrasadoDe(todas).itens as typeof todas;
+    const doMes = todas.filter((c) => c.mes === mes);
+    if (cartao === "previsto") return doMes;
+    if (cartao === "recebido") return doMes.filter((c) => c.pago > 0);
+    if (cartao === "isento") return doMes.filter((c) => c.abonado > 0);
+    return doMes.filter((c) => c.falta > 0);
+  }, [cartao, data, cobrancasPorFonte, mes]);
+
   const marcarOcupada = (fonteId: string, ocupada: boolean) => {
     const proximas = new Set(ocupadasRef.current);
     if (ocupada) proximas.add(fonteId);
@@ -595,7 +628,7 @@ function FinanceiroPage() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5">
-        <Card>
+        <Card className="cursor-pointer transition hover:shadow-md" onClick={() => setCartao("previsto")}>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Previsto no Mês</CardTitle>
             <DollarSign className="h-4 w-4 text-muted-foreground" />
@@ -605,7 +638,7 @@ function FinanceiroPage() {
             <p className="text-xs text-muted-foreground">{contagem(metrics.fontes, "fonte ativa", "fontes ativas")}</p>
           </CardContent>
         </Card>
-        <Card>
+        <Card className="cursor-pointer transition hover:shadow-md" onClick={() => setCartao("recebido")}>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Já Recebido</CardTitle>
             <CheckCircle2 className="h-4 w-4 text-emerald-500" />
@@ -615,7 +648,7 @@ function FinanceiroPage() {
             <p className="text-xs text-muted-foreground">{metrics.fontesResolvidas} de {metrics.fontesCobradas} confirmadas</p>
           </CardContent>
         </Card>
-        <Card>
+        <Card className="cursor-pointer transition hover:shadow-md" onClick={() => setCartao("isento")}>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Isento</CardTitle>
             <ShieldCheck className="h-4 w-4 text-sky-500" />
@@ -627,7 +660,7 @@ function FinanceiroPage() {
             <p className="text-xs text-muted-foreground">{contagem(metrics.fontesComIsencao, "fonte com isenção", "fontes com isenção")}</p>
           </CardContent>
         </Card>
-        <Card>
+        <Card className="cursor-pointer transition hover:shadow-md" onClick={() => setCartao("emAberto")}>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Em Aberto</CardTitle>
             <Clock className="h-4 w-4 text-amber-500" />
@@ -637,7 +670,7 @@ function FinanceiroPage() {
             <p className="text-xs text-muted-foreground">{contagem(metrics.fontesEmAberto, "fonte pendente", "fontes pendentes")}</p>
           </CardContent>
         </Card>
-        <Card className="sm:max-lg:col-span-2">
+        <Card className="sm:max-lg:col-span-2 cursor-pointer transition hover:shadow-md" onClick={() => setCartao("atrasado")}>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Atrasado</CardTitle>
             <AlertCircle className="h-4 w-4 text-red-500" />
@@ -653,6 +686,38 @@ function FinanceiroPage() {
           </CardContent>
         </Card>
       </div>
+
+      <Dialog open={cartao !== null} onOpenChange={(aberto) => !aberto && setCartao(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>
+              {cartao && TITULO_CARTAO[cartao]}
+              {cartao && cartao !== "atrasado" && ` · ${nomeDoMes(`${mes}-01`)}`}
+            </DialogTitle>
+            <DialogDescription>
+              {etapasDoCartao.length} {etapasDoCartao.length === 1 ? "etapa" : "etapas"}
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="max-h-[60vh] space-y-2 overflow-y-auto">
+            {etapasDoCartao.length === 0 && <li className="text-sm text-muted-foreground">Nenhuma etapa aqui.</li>}
+            {etapasDoCartao.map((c) => (
+              <li key={`${c.fonteId}-${c.mes}-${c.parcela}`} className="rounded-md border p-3 text-sm">
+                <div className="flex items-start justify-between gap-2">
+                  <span className="font-medium">{c.fonteNome}</span>
+                  <span className="shrink-0 font-semibold">{formatBRL(c.valor)}</span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {nomeDoMes(`${c.mes}-01`)} · parcela {c.parcela}/{c.total} · dia {c.dia} · {TEXTO_SITUACAO[c.situacao] ?? c.situacao}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Pago {formatBRL(c.pago)} · Falta {formatBRL(c.falta)}
+                  {c.abonado > 0 && ` · Isento ${formatBRL(c.abonado)}`}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </DialogContent>
+      </Dialog>
 
       <div className="flex flex-wrap items-center gap-4">
         <div className="relative flex-1 min-w-[200px]">
