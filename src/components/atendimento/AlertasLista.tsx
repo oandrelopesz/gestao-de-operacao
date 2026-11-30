@@ -1,8 +1,12 @@
+import { useState } from "react";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { resolverAlerta, type Alerta } from "@/lib/atendimentoApi";
 
 const ICONE: Record<Alerta["tipo"], string> = { sem_resposta: "⏰", privado: "📩", pedido_spike: "🔷", pedido_alt: "🟣" };
+const NOME: Record<Alerta["tipo"], string> = { sem_resposta: "Sem resposta", privado: "Privado", pedido_spike: "Pedido Spike", pedido_alt: "Pedido Alt" };
+const TIPOS = Object.keys(NOME) as Alerta["tipo"][];
 const hora = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
 const dataHora = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
 
@@ -14,13 +18,24 @@ function ha(iso: string): string {
 }
 
 export function AlertasLista({ alertas, onMudou }: { alertas: Alerta[]; onMudou: () => void }) {
-  const abertos = alertas.filter((a) => a.estado === "aberto");
-  const resolvidos = alertas.filter((a) => a.estado === "resolvido");
+  const [tipo, setTipo] = useState<Alerta["tipo"] | "todos">("todos");
+  const doTipo = (a: Alerta) => tipo === "todos" || a.tipo === tipo;
+  const contar = (t: Alerta["tipo"]) => alertas.filter((a) => a.estado === "aberto" && a.tipo === t).length;
+  const abertos = alertas.filter((a) => a.estado === "aberto" && doTipo(a));
+  const resolvidos = alertas.filter((a) => a.estado === "resolvido" && doTipo(a));
   const resolver = async (id: string) => {
     try { await resolverAlerta(id); onMudou(); } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível resolver."); }
   };
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap gap-1.5">
+        {(["todos", ...TIPOS] as const).map((t) => (
+          <button key={t} type="button" onClick={() => setTipo(t)}
+            className={cn("inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors", tipo === t ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:text-foreground")}>
+            {t === "todos" ? "Todos" : `${ICONE[t]} ${NOME[t]}`}<span className="tabular-nums opacity-70">{t === "todos" ? alertas.filter((a) => a.estado === "aberto").length : contar(t)}</span>
+          </button>
+        ))}
+      </div>
       {abertos.length === 0 && <p className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">Nenhum alerta aberto.</p>}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         {abertos.map((a) => (
