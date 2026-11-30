@@ -1,0 +1,276 @@
+// supabase/functions/atendimento/index.ts
+// Atendimento: sugestões e alertas do Grok Bot no sistema. Três portas na mesma função:
+//  Grok  (x-atendimento-key = ATENDIMENTO_KEY): sugestoes | alerta | resolvido
+//  Aba   (login Google):                         agendar | cancelar | melhorar
+//  Cron  (x-cron-key):                           tick
+// deno-lint-ignore-file no-explicit-any
+import Anthropic from "npm:@anthropic-ai/sdk@0.133.0";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.21.0";
+import { acessoLiberado, iguais } from "../_comum/acesso.ts";
+import { evo, instAviso, instBusiness } from "../_comum/evolution.ts";
+import { numerosNovos } from "../relatorios-ia/travar.ts";
+import {
+  agenciaDaEtiqueta, avisoAlerta, avisoRodada, casarCliente, casarMencoes, duplicado, esperaAte, jidDeTelefone, norm, pausaAleatoria, resumoLote,
+  validarAlerta, validarResolvido, validarSugestoes,
+} from "./regras.ts";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-key, x-atendimento-key",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+export const json = (status: number, corpo: unknown) =>
+  new Response(JSON.stringify(corpo), { status, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } });
+export const banco = () => createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+export const lista = (k: string) => (Deno.env.get(k) || "").split(",").map((x) => x.trim()).filter(Boolean);
+
+/** Aviso curto no grupo "Mensagens semanais", pela instância API. Falha não desfaz nada: devolve o texto da falha. */
+export async function avisar(texto: string): Promise<string> {
+  const jid = Deno.env.get("ATENDIMENTO_AVISO_JID"), inst = instAviso();
+  if (!jid || !inst) return "sem destino do aviso";
+  const r = await evo(inst, "/message/sendText/{i}", { method: "POST", body: JSON.stringify({ number: jid, text: texto }) }).catch((e) => e);
+  if (r instanceof Response && r.ok) return "ok";
+  return `falhou: ${r instanceof Response ? `${r.status} ${(await r.text().catch(() => "")).slice(0, 150)}` : r?.message}`;
+}
+
+const chaveGrokOk = (req: Request) => {
+  const k = Deno.env.get("ATENDIMENTO_KEY") || "", e = req.headers.get("x-atendimento-key") || "";
+  return k.length >= 32 && !!e && iguais(e, k);
+};
+
+async function porSugestoes(c: any): Promise<Response> {
+  const v = validarSugestoes(c);
+  if (!v.ok) return json(400, { ok: false, erro: v.erro });
+  const { rodada, itens } = v.valor;
+  const sb = banco();
+  const [gr, cl, ct] = await Promise.all([
+    sb.from("relatorios_envio_grupos").select("jid, nome"),
+    sb.from("clientes").select("id, nome, agencia").eq("arquivado", false),
+    sb.from("atendimento_contatos").select("chat_nome, jid"),
+  ]);
+  const grupos = new Map<string, string[]>();
+  for (const g of gr.data ?? []) grupos.set(norm(g.nome), [...(grupos.get(norm(g.nome)) ?? []), g.jid]);
+  const contatos = new Map<string, string>((ct.data ?? []).map((x: any) => [x.chat_nome, x.jid]));
+  const semDestino: string[] = [], faltaTelefone: string[] = [];
+  const linhas: any[] = [];
+  for (const it of itens) {
+    let jid: string | null = null;
+    if (it.tipo === "grupo") {
+      const achados = grupos.get(norm(it.chat)) ?? [];
+      jid = achados.length === 1 ? achados[0] : null;
+      if (!jid) semDestino.push(it.chat);
+    } else {
+      jid = jidDeTelefone(it.telefone) ?? contatos.get(norm(it.chat)) ?? null;
+      if (!jid) faltaTelefone.push(it.chat);
+      else if (it.telefone) await sb.from("atendimento_contatos").upsert({ chat_nome: norm(it.chat), jid, atualizado_em: new Date().toISOString() });
+    }
+    const cli = casarCliente(it.cliente, cl.data ?? []);
+    linhas.push({
+      rodada: `${rodada}-${new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" })}`,
+      cliente: it.cliente, cliente_id: cli?.id ?? null, agencia: cli?.agencia ?? agenciaDaEtiqueta[it.etiqueta], etiqueta: it.etiqueta,
+      chat_nome: it.chat, chat_tipo: it.tipo, telefone: it.telefone, jid,
+      texto: it.texto, texto_original: it.texto, motivo: it.motivo, estado: "pendente",
+    });
+  }
+  // Sugestão nova do mesmo cliente e chat substitui a pendente antiga.
+  let substituidas = 0;
+  for (const l of linhas) {
+    const { data } = await sb.from("atendimento_sugestoes").update({ estado: "substituida", atualizado_em: new Date().toISOString() })
+      .eq("estado", "pendente").ilike("cliente", l.cliente.replace(/[%_]/g, "\\$&")).ilike("chat_nome", l.chat_nome.replace(/[%_]/g, "\\$&")).select("id");
+    substituidas += data?.length ?? 0;
+  }
+  const { error } = await sb.from("atendimento_sugestoes").insert(linhas);
+  if (error) return json(500, { ok: false, erro: `Não consegui gravar: ${error.message}` });
+  const aviso = await avisar(avisoRodada(rodada, linhas.length));
+  return json(200, { ok: true, gravadas: linhas.length, substituidas, sem_destino: semDestino, falta_telefone: faltaTelefone, aviso });
+}
+
+async function porAlerta(c: any): Promise<Response> {
+  const v = validarAlerta(c);
+  if (!v.ok) return json(400, { ok: false, erro: v.erro });
+  const a = v.valor, sb = banco();
+  const jid = a.chat_tipo === "privado" ? (jidDeTelefone(a.telefone) ?? null) : null;
+  const { data: aberto } = await sb.from("atendimento_alertas").select("id").eq("estado", "aberto").eq("tipo", a.tipo).ilike("chat_nome", a.chat.replace(/[%_]/g, "\\$&")).limit(1);
+  if (aberto?.length) {
+    await sb.from("atendimento_alertas").update({ ultima_msg_em: a.ultima_msg_em, trecho: a.trecho }).eq("id", aberto[0].id);
+    return json(200, { ok: true, novo: false, aviso: "sem aviso (alerta já aberto)" });
+  }
+  const { error } = await sb.from("atendimento_alertas").insert({
+    tipo: a.tipo, cliente: a.cliente, etiqueta: a.etiqueta, chat_nome: a.chat, chat_tipo: a.chat_tipo, telefone: a.telefone, jid, ultima_msg_em: a.ultima_msg_em, trecho: a.trecho,
+  });
+  if (error) return json(500, { ok: false, erro: `Não consegui gravar: ${error.message}` });
+  return json(200, { ok: true, novo: true, aviso: await avisar(avisoAlerta(a, Date.now())) });
+}
+
+async function porResolvido(c: any): Promise<Response> {
+  const v = validarResolvido(c);
+  if (!v.ok) return json(400, { ok: false, erro: v.erro });
+  const { chat, tipo, por, em } = v.valor;
+  let q = banco().from("atendimento_alertas")
+    .update({ estado: "resolvido", resolvido_por: por, resolvido_em: em ?? new Date().toISOString() })
+    .eq("estado", "aberto").ilike("chat_nome", chat.replace(/[%_]/g, "\\$&"));
+  if (tipo) q = q.eq("tipo", tipo);
+  const { data, error } = await q.select("id");
+  if (error) return json(500, { ok: false, erro: error.message });
+  return json(200, { ok: true, fechados: data?.length ?? 0 });
+}
+
+async function agendar(c: any): Promise<Response> {
+  const ids: string[] = Array.isArray(c.ids) ? c.ids.filter((x: unknown) => typeof x === "string").slice(0, 100) : [];
+  if (!ids.length) return json(400, { ok: false, erro: "Informe as sugestões." });
+  const quando = c.quando == null ? new Date() : new Date(c.quando);
+  if (Number.isNaN(quando.getTime())) return json(400, { ok: false, erro: "Data inválida." });
+  const lote = crypto.randomUUID();
+  const { data, error } = await banco().from("atendimento_sugestoes")
+    .update({ estado: "agendada", agendada_para: quando.toISOString(), lote, erro: null, atualizado_em: new Date().toISOString() })
+    .in("id", ids).in("estado", ["pendente", "falhou"]).not("jid", "is", null).select("id");
+  if (error) return json(500, { ok: false, erro: error.message });
+  return json(200, { ok: true, lote, agendadas: data?.length ?? 0 });
+}
+
+async function cancelar(c: any): Promise<Response> {
+  const ids: string[] = Array.isArray(c.ids) ? c.ids.filter((x: unknown) => typeof x === "string").slice(0, 100) : [];
+  const { data, error } = await banco().from("atendimento_sugestoes")
+    .update({ estado: "pendente", agendada_para: null, lote: null, atualizado_em: new Date().toISOString() }).in("id", ids).eq("estado", "agendada").select("id");
+  if (error) return json(500, { ok: false, erro: error.message });
+  return json(200, { ok: true, canceladas: data?.length ?? 0 });
+}
+
+const SISTEMA_MELHORAR = `Você reescreve uma mensagem de WhatsApp que o André, gestor de tráfego pago, vai mandar a um cliente.
+Regras:
+- Português do Brasil, tom humano, próximo e profissional, como mensagem de WhatsApp: frases curtas, sem texto de e-mail.
+- Corrija ortografia, pontuação e clareza. Não invente fatos, promessas, prazos, valores ou números.
+- Mantenha todos os números e valores exatamente como estão. Nunca acrescente número que não esteja no texto ou no pedido.
+- Mantenha menções (@Nome), emojis e quebras de linha que já existam. Não acrescente saudação ou despedida que não esteja no texto.
+- Se vier um PEDIDO do André, aplique-o ao texto.
+- Devolva só a mensagem pronta, sem comentários, sem aspas e sem título.`;
+
+async function melhorar(c: any): Promise<Response> {
+  if (!Deno.env.get("ANTHROPIC_API_KEY")) return json(500, { ok: false, erro: "Falta o secret ANTHROPIC_API_KEY." });
+  const id = typeof c.id === "string" ? c.id : "", pedido = typeof c.pedido === "string" ? c.pedido.trim().slice(0, 500) : "";
+  const sb = banco();
+  const { data: s } = await sb.from("atendimento_sugestoes").select("id, texto, texto_antes_ia, estado").eq("id", id).maybeSingle();
+  if (!s) return json(404, { ok: false, erro: "Sugestão não encontrada." });
+  if (!["pendente", "falhou"].includes(s.estado)) return json(409, { ok: false, erro: "Só dá para melhorar sugestão pendente ou que falhou." });
+  const material = pedido ? `MENSAGEM:\n${s.texto}\n\nPEDIDO DO ANDRÉ:\n${pedido}` : s.texto;
+  try {
+    const r: any = await new Anthropic({ maxRetries: 1, timeout: 60_000 }).messages.create({
+      model: Deno.env.get("CLAUDE_MODELO") || "claude-sonnet-5-5", max_tokens: 1200, system: SISTEMA_MELHORAR, messages: [{ role: "user", content: material }],
+    });
+    const novo = (r.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("").trim();
+    if (!novo) return json(502, { ok: false, erro: "A IA devolveu um texto vazio." });
+    const sobra = numerosNovos(material, [novo]);
+    if (sobra.length) return json(422, { ok: false, erro: `A IA acrescentou número que não estava no texto (${sobra.join(", ")}). Descartado.` });
+    // texto_antes_ia guarda a versão anterior só na primeira melhora, para o Desfazer voltar ao texto do André.
+    await sb.from("atendimento_sugestoes").update({ texto: novo, texto_antes_ia: s.texto_antes_ia ?? s.texto, atualizado_em: new Date().toISOString() }).eq("id", id);
+    return json(200, { ok: true, texto: novo });
+  } catch (e) {
+    console.error("atendimento melhorar:", (e as any)?.status, (e as any)?.message);
+    return json(502, { ok: false, erro: "Não foi possível falar com o Claude agora." });
+  }
+}
+
+async function participantes(jid: string): Promise<{ jid: string; nome: string }[]> {
+  const inst = instBusiness();
+  const r = await evo(inst, `/group/participants/{i}?groupJid=${encodeURIComponent(jid)}`);
+  if (!r.ok) throw new Error(`participantes ${r.status}`);
+  const j = await r.json();
+  const brutos: any[] = j?.participants ?? (Array.isArray(j) ? j : []);
+  return await Promise.all(brutos.map(async (p) => {
+    // Evolution 2.3+: p.id costuma vir como "...@lid"; o telefone (que a menção usa) vem em phoneNumber.
+    const id: string = p.phoneNumber ?? p.jid ?? p.id ?? "";
+    let nome: string = p.name ?? p.pushName ?? "";
+    if (!nome && id) {
+      // ponytail: uma chamada por participante sem nome; se o grupo for grande, trocar por um findContacts em lote.
+      const f = await evo(inst, "/chat/findContacts/{i}", { method: "POST", body: JSON.stringify({ where: { remoteJid: id } }) }).then((x) => x.json()).catch(() => null);
+      nome = (Array.isArray(f) ? f[0]?.pushName : f?.pushName) ?? "";
+    }
+    return { jid: id, nome };
+  }));
+}
+
+/** Envia uma sugestão. Devolve o que gravar na linha. Nunca lança. */
+async function enviarUma(sb: any, s: any): Promise<{ estado: "enviada" | "falhou"; erro?: string; aviso_mencao?: string | null }> {
+  if (!s.jid) return { estado: "falhou", erro: "sem destino: escolha o grupo no cartão" };
+  if (Deno.env.get("ATENDIMENTO_LIBERADO") !== "sim" && !lista("ENVIO_TESTE_JIDS").includes(s.jid)) return { estado: "falhou", erro: "trava de teste: destino não liberado" };
+  const { data: enviadas } = await sb.from("atendimento_sugestoes").select("jid, texto, enviada_em").eq("estado", "enviada").eq("jid", s.jid)
+    .gte("enviada_em", new Date(Date.now() - 24 * 3600e3).toISOString());
+  if (duplicado(enviadas ?? [], s.jid, s.texto, Date.now())) return { estado: "falhou", erro: "duplicado: o mesmo texto já foi enviado a este chat nas últimas 24 h" };
+  let texto: string = s.texto, mentioned: string[] = [], aviso: string | null = null;
+  if (s.chat_tipo === "grupo" && texto.includes("@")) {
+    try {
+      const m = casarMencoes(texto, await participantes(s.jid));
+      texto = m.texto; mentioned = m.mentioned;
+      if (m.sem.length) aviso = `menção sem correspondência: ${m.sem.join(", ")}`;
+    } catch (e: any) { aviso = `menções não verificadas (${String(e?.message || e).slice(0, 80)})`; }
+  }
+  try {
+    const r = await evo(instBusiness(), "/message/sendText/{i}", { method: "POST", body: JSON.stringify({ number: s.jid, text: texto, ...(mentioned.length ? { mentioned: mentioned.map((j) => j.split("@")[0]) } : {}) }) });
+    if (!r.ok) return { estado: "falhou", erro: `Evolution ${r.status}: ${(await r.text()).slice(0, 200)}`, aviso_mencao: aviso };
+    return { estado: "enviada", aviso_mencao: aviso };
+  } catch (e: any) { return { estado: "falhou", erro: String(e?.message || e).slice(0, 300), aviso_mencao: aviso }; }
+}
+
+const JANELA_MS = 100_000; // cada execução trabalha até ~100 s; a próxima (1 min depois) continua de onde parou
+const dorme = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+async function tick(): Promise<Response> {
+  const sb = banco();
+  const agora = () => new Date().toISOString();
+  // lease: só um runner por vez
+  const { data: lease } = await sb.from("atendimento_fila").update({ ate: new Date(Date.now() + 130_000).toISOString() }).eq("id", 1).lt("ate", agora()).select("proximo_em");
+  if (!lease?.length) return json(200, { ok: true, enviadas: 0, falhas: 0, obs: "outro runner ativo" });
+  const fim = Date.now() + JANELA_MS;
+  let enviadas = 0, falhas = 0, proximoEm: string | null = lease[0].proximo_em;
+  try {
+    // 'enviando' com lease vencido: não reenvia sozinho (pode já ter saído)
+    await sb.from("atendimento_sugestoes").update({ estado: "falhou", erro: "interrompida: confira no WhatsApp antes de reenviar", atualizado_em: agora() }).eq("estado", "enviando").lt("enviando_ate", agora());
+    while (Date.now() < fim) {
+      const espera = esperaAte(proximoEm, Date.now());
+      if (Date.now() + espera > fim) break;
+      if (espera) await dorme(espera);
+      const { data: prox } = await sb.from("atendimento_sugestoes").select("*").eq("estado", "agendada").lte("agendada_para", agora()).order("agendada_para").order("criado_em").limit(1);
+      if (!prox?.length) break;
+      const { data: pego } = await sb.from("atendimento_sugestoes").update({ estado: "enviando", enviando_ate: new Date(Date.now() + 180_000).toISOString() }).eq("id", prox[0].id).eq("estado", "agendada").select("*");
+      if (!pego?.length) continue;
+      const s = pego[0];
+      const r = await enviarUma(sb, s);
+      await sb.from("atendimento_sugestoes").update({ estado: r.estado, erro: r.erro ?? null, aviso_mencao: r.aviso_mencao ?? null, enviada_em: r.estado === "enviada" ? agora() : null, enviando_ate: null, atualizado_em: agora() }).eq("id", s.id);
+      r.estado === "enviada" ? enviadas++ : falhas++;
+      proximoEm = new Date(Date.now() + pausaAleatoria()).toISOString();
+      await sb.from("atendimento_fila").update({ proximo_em: proximoEm }).eq("id", 1);
+      await fecharLote(sb, s.lote);
+    }
+  } finally {
+    await sb.from("atendimento_fila").update({ ate: "epoch" }).eq("id", 1);
+  }
+  return json(200, { ok: true, enviadas, falhas });
+}
+
+// Resumo do lote quando acabou o último item (só para lotes de mais de uma mensagem).
+async function fecharLote(sb: any, lote: string | null) {
+  if (!lote) return;
+  const { data } = await sb.from("atendimento_sugestoes").select("estado").eq("lote", lote);
+  const todas = data ?? [];
+  if (todas.length < 2 || todas.some((x: any) => x.estado === "agendada" || x.estado === "enviando")) return;
+  const ok = todas.filter((x: any) => x.estado === "enviada").length, falhou = todas.filter((x: any) => x.estado === "falhou").length;
+  const aviso = await avisar(resumoLote(ok, falhou));
+  if (aviso !== "ok") console.error("resumo do lote:", aviso);
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json(405, { ok: false, erro: "Use POST." });
+  const corpo = await req.json().catch(() => ({}));
+  const acao = corpo?.acao;
+  if (acao === "sugestoes" || acao === "alerta" || acao === "resolvido") {
+    if (!chaveGrokOk(req)) return json(401, { ok: false, erro: "Chave inválida." });
+    return acao === "sugestoes" ? await porSugestoes(corpo) : acao === "alerta" ? await porAlerta(corpo) : await porResolvido(corpo);
+  }
+  if (!(await acessoLiberado(req))) return json(401, { ok: false, erro: "Acesso negado." });
+  if (acao === "agendar") return await agendar(corpo);
+  if (acao === "cancelar") return await cancelar(corpo);
+  if (acao === "melhorar") return await melhorar(corpo);
+  if (acao === "tick") return await tick();
+  return json(400, { ok: false, erro: "Ação desconhecida." });
+});

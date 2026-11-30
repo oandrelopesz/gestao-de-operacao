@@ -10,6 +10,7 @@
 // deno-lint-ignore-file no-explicit-any
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.21.0";
 import { acessoLiberado } from "../_comum/acesso.ts";
+import { evo as evoBase, instBusiness } from "../_comum/evolution.ts";
 import { gerarParaCliente } from "./gerar.ts";
 import { montarMensagens, type BlocoEnvio, type MensagemEnvio } from "../_shared/relatoriosEnvioBlocos.ts";
 
@@ -21,11 +22,7 @@ const cors = {
 const json = (status: number, corpo: unknown) =>
   new Response(JSON.stringify(corpo), { status, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } });
 
-const evo = (caminho: string, init: RequestInit = {}) =>
-  fetch(`${Deno.env.get("EVOLUTION_URL")}${caminho.replace("{i}", encodeURIComponent(Deno.env.get("EVOLUTION_INSTANCE")!))}`, {
-    ...init,
-    headers: { apikey: Deno.env.get("EVOLUTION_INSTANCE_KEY")!, "Content-Type": "application/json" },
-  });
+const evo = (caminho: string, init: RequestInit = {}) => evoBase(instBusiness(), caminho, init);
 
 async function atualizarGrupos() {
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });

@@ -39,3 +39,6 @@ verify_jwt = false
 
 [functions.relatorios-envio]
 verify_jwt = false
+
+[functions.atendimento]
+verify_jwt = false
