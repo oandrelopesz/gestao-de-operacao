@@ -9,6 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { MensagemBusca } from "@/components/MensagemBusca";
 import { CartaoSugestao } from "@/components/atendimento/CartaoSugestao";
 import { AlertasLista } from "@/components/atendimento/AlertasLista";
+import { ClientesLista } from "@/components/atendimento/ClientesLista";
 import { useAgencias } from "@/lib/agencias";
 import { useEstadoF5 } from "@/lib/estadoF5";
 import { useBusca } from "@/lib/useBusca";
@@ -34,7 +35,7 @@ function Atendimento() {
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState<string | null>(null);
 
-  const [aba, setAba] = useEstadoF5<"sugestoes" | "alertas">("aba", "sugestoes");
+  const [aba, setAba] = useEstadoF5<"sugestoes" | "alertas" | "clientes">("aba", "sugestoes");
   const [agencia, setAgencia] = useEstadoF5("agencia", "Todas");
   const [estado, setEstado] = useEstadoF5<Filtro>("estado", "pendentes");
   const [busca, setBusca] = useEstadoF5("busca", "");
@@ -165,7 +166,7 @@ function Atendimento() {
       {erro && <p className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">{erro}</p>}
 
       <div className="flex gap-1 border-b">
-        {([["sugestoes", "Sugestões", contagem.pendentes], ["alertas", "Alertas", abertos]] as const).map(([id, nome, n]) => (
+        {([["sugestoes", "Sugestões", contagem.pendentes], ["alertas", "Alertas", abertos], ["clientes", "Clientes", 0]] as const).map(([id, nome, n]) => (
           <button key={id} type="button" onClick={() => setAba(id)}
             className={cn("-mb-px flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium", aba === id ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
             {nome}
@@ -174,7 +175,7 @@ function Atendimento() {
         ))}
       </div>
 
-      {aba === "alertas" ? (
+      {aba === "clientes" ? <ClientesLista onMudou={() => void recarregar()} /> : aba === "alertas" ? (
         carregando ? <Skeleton className="h-24 rounded-xl" /> : <AlertasLista alertas={alertas} onMudou={() => void recarregar()} />
       ) : (
         <>

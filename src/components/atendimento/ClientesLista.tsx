@@ -1,0 +1,118 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Archive, Eye, EyeOff, Search } from "lucide-react";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { DestinoEnvio } from "@/components/relatorios/DestinoEnvio";
+import { useAgencias } from "@/lib/agencias";
+import { useBusca } from "@/lib/useBusca";
+import { supabase } from "@/integrations/supabase/client";
+import { definirOculto, listarClientes, listarOcultos, salvarDestino, type ClienteRel, type DestinoEnvio as Destino } from "@/lib/relatoriosApi";
+
+const t = (nome: string) => supabase.from(nome as any) as any;
+const msg = (e: unknown) => (e instanceof Error ? e.message : "Não foi possível salvar.");
+
+/** Clientes do Atendimento: ligar o grupo (ou contato) de cada um, ocultar e arquivar. Usa as mesmas tabelas dos Relatórios. */
+export function ClientesLista({ onMudou }: { onMudou: () => void }) {
+  const { agencias, meta } = useAgencias();
+  const [clientes, setClientes] = useState<ClienteRel[]>([]);
+  const [destinos, setDestinos] = useState<Record<string, Destino>>({});
+  const [ocultos, setOcultos] = useState<Set<string>>(new Set());
+  const [busca, setBusca] = useState("");
+  const [agencia, setAgencia] = useState("Todas");
+  const [filtro, setFiltro] = useState<"todos" | "sem" | "ocultos">("todos");
+  const [aberto, setAberto] = useState<string | null>(null);
+  const [arquivar, setArquivar] = useState<ClienteRel | null>(null);
+
+  const carregar = useCallback(async () => {
+    try {
+      const [c, o, d] = await Promise.all([listarClientes(), listarOcultos(), t("relatorios_envio_destinos").select("cliente_id, jid, nome, tipo")]);
+      if (d.error) throw d.error;
+      setClientes(c); setOcultos(o.clientes);
+      setDestinos(Object.fromEntries((d.data ?? []).map((r: any) => [r.cliente_id, { jid: r.jid, nome: r.nome, tipo: r.tipo }])));
+    } catch (e) { toast.error(msg(e)); }
+  }, []);
+  useEffect(() => { void carregar(); }, [carregar]);
+
+  const agLabel = useCallback((c: ClienteRel) => meta(c.agencia)?.label ?? c.agencia, [meta]);
+  const base = useMemo(() => clientes.filter((c) =>
+    (agencia === "Todas" || agLabel(c) === agencia) &&
+    (filtro === "todos" ? !ocultos.has(c.id) : filtro === "sem" ? !ocultos.has(c.id) && !destinos[c.id] : ocultos.has(c.id)),
+  ), [clientes, agencia, filtro, ocultos, destinos, agLabel]);
+  const lista = useBusca(base, busca, (c) => [c.nome]).itens;
+  const nSem = clientes.filter((c) => !ocultos.has(c.id) && !destinos[c.id]).length;
+
+  const ligar = async (c: ClienteRel, d: Destino | null) => {
+    try {
+      await salvarDestino(c.id, d);
+      setDestinos((p) => { const n = { ...p }; if (d) n[c.id] = d; else delete n[c.id]; return n; });
+      toast.success(d ? `${c.nome} ligado a ${d.nome}` : `Destino de ${c.nome} removido`);
+      onMudou();
+    } catch (e) { toast.error(msg(e)); }
+  };
+  const ocultar = async (c: ClienteRel, v: boolean) => {
+    try {
+      await definirOculto("cliente", c.id, v);
+      setOcultos((p) => { const n = new Set(p); if (v) n.add(c.id); else n.delete(c.id); return n; });
+      onMudou();
+    } catch (e) { toast.error(msg(e)); }
+  };
+  const confirmarArquivo = async () => {
+    if (!arquivar) return;
+    const { error } = await t("clientes").update({ arquivado: true }).eq("id", arquivar.id);
+    if (error) { toast.error(error.message); return; }
+    toast.success(`${arquivar.nome} arquivado`);
+    setArquivar(null); await carregar(); onMudou();
+  };
+
+  const chip = (ativo: boolean) => `rounded-full border px-3 py-1 text-sm ${ativo ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted"}`;
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative w-full max-w-[260px]">
+          <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
+          <Input placeholder="Buscar cliente..." className="h-9 pl-8 text-sm" value={busca} onChange={(e) => setBusca(e.target.value)} />
+        </div>
+        {([["todos", "Visíveis"], ["sem", `Sem grupo · ${nSem}`], ["ocultos", `Ocultos · ${ocultos.size}`]] as const).map(([id, nome]) => (
+          <button key={id} type="button" className={chip(filtro === id)} onClick={() => setFiltro(id)}>{nome}</button>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-1">
+        {["Todas", ...agencias.map((a) => a.label)].map((a) => <button key={a} type="button" className={chip(agencia === a)} onClick={() => setAgencia(a)}>{a}</button>)}
+      </div>
+      <ul className="divide-y rounded-lg border">
+        {lista.map((c) => {
+          const d = destinos[c.id];
+          return (
+            <li key={c.id} className="space-y-2 px-3 py-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="min-w-0 basis-full truncate text-sm font-medium sm:basis-0 sm:flex-1">{c.nome}</span>
+                <span className="text-xs text-muted-foreground">{agLabel(c)}</span>
+                {d ? <Badge variant="secondary" className="max-w-[220px] truncate">{d.tipo === "grupo" ? "Grupo" : "Contato"}: {d.nome}</Badge> : <Badge variant="outline" className="text-destructive">Sem grupo</Badge>}
+                <Button size="sm" variant="outline" className="h-8" onClick={() => setAberto(aberto === c.id ? null : c.id)}>{d ? "Trocar" : "Ligar grupo"}</Button>
+                <Button size="icon" variant="ghost" className="h-8 w-8" title={ocultos.has(c.id) ? "Reexibir" : "Ocultar"} aria-label={ocultos.has(c.id) ? "Reexibir" : "Ocultar"} onClick={() => void ocultar(c, !ocultos.has(c.id))}>
+                  {ocultos.has(c.id) ? <Eye size={15} /> : <EyeOff size={15} />}
+                </Button>
+                <Button size="icon" variant="ghost" className="h-8 w-8 text-destructive hover:text-destructive" title="Arquivar cliente" aria-label="Arquivar cliente" onClick={() => setArquivar(c)}><Archive size={15} /></Button>
+              </div>
+              {aberto === c.id && <DestinoEnvio valor={d ?? null} onMudar={(x) => { void ligar(c, x); setAberto(null); }} />}
+            </li>
+          );
+        })}
+        {lista.length === 0 && <li className="p-4 text-sm text-muted-foreground">Nenhum cliente neste filtro.</li>}
+      </ul>
+      <Dialog open={!!arquivar} onOpenChange={(v) => { if (!v) setArquivar(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>Arquivar {arquivar?.nome}?</DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground">O cliente sai do sistema todo (Clientes, Relatórios, Atendimento). Dá para desarquivar na aba Clientes. Para só esconder aqui e nos Relatórios, use Ocultar.</p>
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" onClick={() => setArquivar(null)}>Voltar</Button>
+            <Button variant="destructive" onClick={() => void confirmarArquivo()}>Arquivar</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
