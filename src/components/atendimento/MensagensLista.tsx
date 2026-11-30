@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarClock, CheckSquare, Loader2, MessageSquarePlus, Search, Send, Sparkles, Undo2, X } from "lucide-react";
+import { CalendarClock, CheckSquare, Loader2, Search, Send, Sparkles, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,6 +31,7 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
   const [agencia, setAgencia] = useEstadoF5("msg_agencia", "Todas");
   const [tipo, setTipo] = useEstadoF5<Tipo>("msg_tipo", "todos");
   const [sel, setSel] = useState<Set<string>>(new Set());
+  const [rascunhos, setRascunhos] = useState<Record<string, string>>({});
 
   const [para, setPara] = useState<string[] | null>(null);
   const [texto, setTexto] = useState("");
@@ -62,7 +63,7 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
   const marcados = [...sel].filter((id) => destinos[id]);
   const alternar = (id: string, v: boolean) => setSel((p) => { const n = new Set(p); if (v) n.add(id); else n.delete(id); return n; });
 
-  const abrir = (ids: string[]) => { setTexto(""); setAntesIA(null); setPedidoIA(""); setQuando(""); setPara(ids); };
+  const abrir = (ids: string[], inicial = "") => { setTexto(inicial); setAntesIA(null); setPedidoIA(""); setQuando(""); setPara(ids); };
   const melhorar = async () => {
     if (!texto.trim()) { toast.error("Escreva a mensagem primeiro."); return; }
     setMelhorando(true);
@@ -83,6 +84,7 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
       if (r.sem_destino.length) toast.warning(`Sem destino, ficaram de fora: ${r.sem_destino.join(", ")}`);
       if (r.agendadas) toast.success(data ? `${r.agendadas} agendada${r.agendadas > 1 ? "s" : ""}` : r.agendadas === 1 ? "Enviando…" : `${r.agendadas} enviando, com pausa de 20 a 60 s entre elas`);
       setSel((p) => new Set([...p].filter((i) => !para.includes(i))));
+      setRascunhos((p) => Object.fromEntries(Object.entries(p).filter(([i]) => !para.includes(i))));
       setPara(null); onMudou();
     } catch (e) { toast.error(msg(e, "Não foi possível enviar.")); }
     finally { setEnviando(false); }
@@ -103,21 +105,28 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
         {["Todas", ...agencias.map((a) => a.label)].map((a) => <button key={a} type="button" className={chip(agencia === a)} onClick={() => setAgencia(a)}>{a}</button>)}
       </div>
 
-      <ul className="divide-y rounded-lg border">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {lista.map((c) => {
           const d = destinos[c.id];
+          const rascunho = rascunhos[c.id] ?? "";
           return (
-            <li key={c.id} className="flex flex-wrap items-center gap-2 px-3 py-2.5">
-              <Checkbox checked={sel.has(c.id)} disabled={!d} onCheckedChange={(v) => alternar(c.id, v === true)} aria-label={`Selecionar ${c.nome}`} />
-              <span className="min-w-0 flex-1 basis-40 truncate text-sm font-medium">{c.nome}</span>
-              <span className="text-xs text-muted-foreground">{agLabel(c)}</span>
-              {d ? <Badge variant="secondary" className="max-w-[220px] truncate">{d.tipo === "grupo" ? "Grupo" : "Contato"}: {d.nome}</Badge> : <Badge variant="outline" className="text-destructive">Sem destino (ligue na subaba Clientes)</Badge>}
-              <Button size="sm" variant="outline" className="h-8 gap-1.5" disabled={!d} onClick={() => abrir([c.id])}><MessageSquarePlus size={14} /> Mensagem</Button>
-            </li>
+            <div key={c.id} className="flex min-w-0 flex-col gap-2 rounded-lg border bg-card p-3">
+              <div className="flex items-start gap-2">
+                <Checkbox className="mt-0.5" checked={sel.has(c.id)} disabled={!d} onCheckedChange={(v) => alternar(c.id, v === true)} aria-label={`Selecionar ${c.nome}`} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium">{c.nome}</p>
+                  <p className="truncate text-xs text-muted-foreground">{agLabel(c)}</p>
+                </div>
+              </div>
+              {d ? <Badge variant="secondary" className="max-w-full justify-start truncate">{d.tipo === "grupo" ? "Grupo" : "Contato"}: {d.nome}</Badge> : <Badge variant="outline" className="max-w-full justify-start whitespace-normal text-destructive">Sem destino (ligue na subaba Clientes)</Badge>}
+              <Textarea value={rascunho} disabled={!d} rows={3} className="resize-y text-sm" placeholder="Escreva a mensagem..." aria-label={`Mensagem para ${c.nome}`}
+                onChange={(e) => setRascunhos((p) => ({ ...p, [c.id]: e.target.value }))} />
+              <Button size="sm" variant="outline" className="h-8 gap-1.5 self-end" disabled={!d || !rascunho.trim()} onClick={() => abrir([c.id], rascunho)}><Send size={14} /> Enviar</Button>
+            </div>
           );
         })}
-        {lista.length === 0 && <li className="p-4 text-sm text-muted-foreground">Nenhum cliente neste filtro.</li>}
-      </ul>
+        {lista.length === 0 && <p className="col-span-full rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Nenhum cliente neste filtro.</p>}
+      </div>
 
       {marcados.length > 0 && (
         <div className="fixed inset-x-0 bottom-0 z-40 px-4 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] md:bottom-5 md:left-1/2 md:right-auto md:w-[calc(100%-2rem)] md:max-w-3xl md:-translate-x-1/2 md:px-0 md:pb-0">
