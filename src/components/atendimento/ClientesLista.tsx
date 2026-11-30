@@ -108,7 +108,7 @@ export function ClientesLista({ onMudou }: { onMudou: () => void }) {
       <Dialog open={!!arquivar} onOpenChange={(v) => { if (!v) setArquivar(null); }}>
         <DialogContent className="max-w-sm">
           <DialogHeader><DialogTitle>Arquivar {arquivar?.nome}?</DialogTitle></DialogHeader>
-          <p className="text-sm text-muted-foreground">O cliente sai do sistema todo (Clientes, Relatórios, Atendimento). Dá para desarquivar na aba Clientes. Para só esconder aqui e nos Relatórios, use Ocultar.</p>
+          <p className="text-sm text-muted-foreground">O cliente sai do sistema todo (Clientes, Relatórios, Atendimento). Dá para desarquivar na aba Clientes. Para só esconder aqui no Atendimento, use Ocultar.</p>
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={() => setArquivar(null)}>Voltar</Button>
             <Button variant="destructive" onClick={() => void confirmarArquivo()}>Arquivar</Button>

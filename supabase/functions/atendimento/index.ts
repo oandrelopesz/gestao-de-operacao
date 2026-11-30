@@ -130,10 +130,46 @@ async function agendar(c: any): Promise<Response> {
 
 async function cancelar(c: any): Promise<Response> {
   const ids: string[] = Array.isArray(c.ids) ? c.ids.filter((x: unknown) => typeof x === "string").slice(0, 100) : [];
-  const { data, error } = await banco().from("atendimento_sugestoes")
-    .update({ estado: "pendente", agendada_para: null, lote: null, atualizado_em: new Date().toISOString() }).in("id", ids).eq("estado", "agendada").select("id");
-  if (error) return json(500, { ok: false, erro: error.message });
-  return json(200, { ok: true, canceladas: data?.length ?? 0 });
+  const sb = banco(), agora = new Date().toISOString();
+  // Avulsa cancelada não vira sugestão pendente: é descartada (também evita o índice único de pendente).
+  const { data: av, error: e1 } = await sb.from("atendimento_sugestoes")
+    .update({ estado: "descartada", atualizado_em: agora }).in("id", ids).eq("estado", "agendada").eq("motivo", "Mensagem avulsa").select("id");
+  const { data, error } = await sb.from("atendimento_sugestoes")
+    .update({ estado: "pendente", agendada_para: null, lote: null, atualizado_em: agora }).in("id", ids).eq("estado", "agendada").select("id");
+  if (error || e1) return json(500, { ok: false, erro: (error ?? e1)!.message });
+  return json(200, { ok: true, canceladas: (data?.length ?? 0) + (av?.length ?? 0) });
+}
+
+// Mensagem avulsa (sem sugestão do Grok): mesma fila, pausa, trava de teste e checagem de duplicado.
+async function avulsa(c: any): Promise<Response> {
+  const ids: string[] = Array.isArray(c.clientes) ? [...new Set<string>(c.clientes.filter((x: unknown) => typeof x === "string"))].slice(0, 100) : [];
+  const texto = typeof c.texto === "string" ? c.texto.trim().slice(0, 4000) : "";
+  if (!ids.length || !texto) return json(400, { ok: false, erro: "Informe os clientes e o texto." });
+  const quando = c.quando == null ? new Date() : new Date(c.quando);
+  if (Number.isNaN(quando.getTime())) return json(400, { ok: false, erro: "Data inválida." });
+  const sb = banco();
+  const [cl, ds] = await Promise.all([
+    sb.from("clientes").select("id, nome, agencia").in("id", ids).eq("arquivado", false),
+    sb.from("relatorios_envio_destinos").select("cliente_id, jid, nome, tipo").in("cliente_id", ids),
+  ]);
+  const destino = new Map<string, any>((ds.data ?? []).map((d: any) => [d.cliente_id, d]));
+  const etiquetaDe = (ag: string) => (["effect", "spike", "alt"].includes(norm(ag)) ? norm(ag) : "pessoal");
+  const lote = crypto.randomUUID(), dia = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+  const linhas: any[] = [], semDestino: string[] = [];
+  for (const k of cl.data ?? []) {
+    const d = destino.get(k.id);
+    if (!d) { semDestino.push(k.nome); continue; }
+    linhas.push({
+      rodada: `avulsa-${dia}`, cliente: k.nome, cliente_id: k.id, agencia: k.agencia ?? "pessoais", etiqueta: etiquetaDe(k.agencia ?? ""),
+      chat_nome: d.nome, chat_tipo: d.tipo === "grupo" ? "grupo" : "privado", jid: d.jid, texto, texto_original: texto, motivo: "Mensagem avulsa",
+      estado: "agendada", agendada_para: quando.toISOString(), lote,
+    });
+  }
+  if (linhas.length) {
+    const { error } = await sb.from("atendimento_sugestoes").insert(linhas);
+    if (error) return json(500, { ok: false, erro: `Não consegui gravar: ${error.message}` });
+  }
+  return json(200, { ok: true, lote, agendadas: linhas.length, sem_destino: semDestino });
 }
 
 const SISTEMA_MELHORAR = `Você reescreve uma mensagem de WhatsApp que o André, gestor de tráfego pago, vai mandar a um cliente.
@@ -149,7 +185,10 @@ async function melhorar(c: any): Promise<Response> {
   if (!Deno.env.get("ANTHROPIC_API_KEY")) return json(500, { ok: false, erro: "Falta o secret ANTHROPIC_API_KEY." });
   const id = typeof c.id === "string" ? c.id : "", pedido = typeof c.pedido === "string" ? c.pedido.trim().slice(0, 500) : "";
   const sb = banco();
-  const { data: s } = await sb.from("atendimento_sugestoes").select("id, texto, texto_antes_ia, estado").eq("id", id).maybeSingle();
+  // Sem id: melhora um texto solto (aba Mensagens) e não grava nada.
+  const solto = !id && typeof c.texto === "string" && c.texto.trim() ? c.texto.trim().slice(0, 4000) : null;
+  const { data: achada } = solto ? { data: null } : await sb.from("atendimento_sugestoes").select("id, texto, texto_antes_ia, estado").eq("id", id).maybeSingle();
+  const s: any = solto ? { texto: solto, texto_antes_ia: null, estado: "pendente" } : achada;
   if (!s) return json(404, { ok: false, erro: "Sugestão não encontrada." });
   if (!["pendente", "falhou"].includes(s.estado)) return json(409, { ok: false, erro: "Só dá para melhorar sugestão pendente ou que falhou." });
   const material = pedido ? `MENSAGEM:\n${s.texto}\n\nPEDIDO DO ANDRÉ:\n${pedido}` : s.texto;
@@ -161,6 +200,7 @@ async function melhorar(c: any): Promise<Response> {
     if (!novo) return json(502, { ok: false, erro: "A IA devolveu um texto vazio." });
     const sobra = numerosNovos(material, [novo]);
     if (sobra.length) return json(422, { ok: false, erro: `A IA acrescentou número que não estava no texto (${sobra.join(", ")}). Descartado.` });
+    if (solto) return json(200, { ok: true, texto: novo });
     // texto_antes_ia guarda a versão anterior só na primeira melhora, para o Desfazer voltar ao texto do André.
     await sb.from("atendimento_sugestoes").update({ texto: novo, texto_antes_ia: s.texto_antes_ia ?? s.texto, atualizado_em: new Date().toISOString() }).eq("id", id);
     return json(200, { ok: true, texto: novo });
@@ -271,6 +311,7 @@ Deno.serve(async (req) => {
   if (acao === "agendar") return await agendar(corpo);
   if (acao === "cancelar") return await cancelar(corpo);
   if (acao === "melhorar") return await melhorar(corpo);
+  if (acao === "avulsa") return await avulsa(corpo);
   if (acao === "tick") return await tick();
   return json(400, { ok: false, erro: "Ação desconhecida." });
 });

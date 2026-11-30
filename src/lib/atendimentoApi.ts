@@ -55,6 +55,17 @@ export async function melhorarTexto(id: string, pedido?: string): Promise<string
   return j.texto as string;
 }
 
+/** Melhora um texto solto (aba Mensagens). Não grava nada. */
+export async function melhorarTextoSolto(texto: string, pedido?: string): Promise<string> {
+  const j = await chamarFuncao("atendimento", JSON.stringify({ acao: "melhorar", texto, pedido: pedido?.trim() || undefined }), "application/json", "Não foi possível melhorar com a IA.");
+  return j.texto as string;
+}
+/** Mensagem avulsa para o destino ligado a cada cliente. quando=null envia já. */
+export async function enviarAvulsa(clientes: string[], texto: string, quando: Date | null): Promise<{ agendadas: number; sem_destino: string[] }> {
+  const j = await chamarFuncao("atendimento", JSON.stringify({ acao: "avulsa", clientes, texto, quando: quando ? quando.toISOString() : null }), "application/json", "Não foi possível enviar.");
+  return { agendadas: j.agendadas as number, sem_destino: (j.sem_destino ?? []) as string[] };
+}
+
 /** Pendentes + alertas abertos (contador do menu). */
 export async function contarAbertos(): Promise<number> {
   const [a, b] = await Promise.all([
