@@ -45,6 +45,7 @@ import { Route as AuthenticatedConteudoRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedClientesRouteImport } from './routes/_authenticated/clientes'
 import { Route as AuthenticatedChurnRouteImport } from './routes/_authenticated/churn'
 import { Route as AuthenticatedCentralRouteImport } from './routes/_authenticated/central'
+import { Route as AuthenticatedAtendimentoRouteImport } from './routes/_authenticated/atendimento'
 import { Route as AuthenticatedArquivosRouteImport } from './routes/_authenticated/arquivos'
 import { Route as AuthenticatedAgendaRouteImport } from './routes/_authenticated/agenda'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated/admin'
@@ -237,6 +238,12 @@ const AuthenticatedCentralRoute = AuthenticatedCentralRouteImport.update({
   path: '/central',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedAtendimentoRoute =
+  AuthenticatedAtendimentoRouteImport.update({
+    id: '/atendimento',
+    path: '/atendimento',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedArquivosRoute = AuthenticatedArquivosRouteImport.update({
   id: '/arquivos',
   path: '/arquivos',
@@ -294,6 +301,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AuthenticatedAdminRoute
   '/agenda': typeof AuthenticatedAgendaRoute
   '/arquivos': typeof AuthenticatedArquivosRoute
+  '/atendimento': typeof AuthenticatedAtendimentoRoute
   '/central': typeof AuthenticatedCentralRoute
   '/churn': typeof AuthenticatedChurnRoute
   '/clientes': typeof AuthenticatedClientesRoute
@@ -339,6 +347,7 @@ export interface FileRoutesByTo {
   '/admin': typeof AuthenticatedAdminRoute
   '/agenda': typeof AuthenticatedAgendaRoute
   '/arquivos': typeof AuthenticatedArquivosRoute
+  '/atendimento': typeof AuthenticatedAtendimentoRoute
   '/central': typeof AuthenticatedCentralRoute
   '/churn': typeof AuthenticatedChurnRoute
   '/clientes': typeof AuthenticatedClientesRoute
@@ -387,6 +396,7 @@ export interface FileRoutesById {
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
   '/_authenticated/agenda': typeof AuthenticatedAgendaRoute
   '/_authenticated/arquivos': typeof AuthenticatedArquivosRoute
+  '/_authenticated/atendimento': typeof AuthenticatedAtendimentoRoute
   '/_authenticated/central': typeof AuthenticatedCentralRoute
   '/_authenticated/churn': typeof AuthenticatedChurnRoute
   '/_authenticated/clientes': typeof AuthenticatedClientesRoute
@@ -436,6 +446,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/agenda'
     | '/arquivos'
+    | '/atendimento'
     | '/central'
     | '/churn'
     | '/clientes'
@@ -481,6 +492,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/agenda'
     | '/arquivos'
+    | '/atendimento'
     | '/central'
     | '/churn'
     | '/clientes'
@@ -528,6 +540,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin'
     | '/_authenticated/agenda'
     | '/_authenticated/arquivos'
+    | '/_authenticated/atendimento'
     | '/_authenticated/central'
     | '/_authenticated/churn'
     | '/_authenticated/clientes'
@@ -828,6 +841,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedCentralRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/atendimento': {
+      id: '/_authenticated/atendimento'
+      path: '/atendimento'
+      fullPath: '/atendimento'
+      preLoaderRoute: typeof AuthenticatedAtendimentoRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/arquivos': {
       id: '/_authenticated/arquivos'
       path: '/arquivos'
@@ -899,6 +919,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedAdminRoute: typeof AuthenticatedAdminRoute
   AuthenticatedAgendaRoute: typeof AuthenticatedAgendaRoute
   AuthenticatedArquivosRoute: typeof AuthenticatedArquivosRoute
+  AuthenticatedAtendimentoRoute: typeof AuthenticatedAtendimentoRoute
   AuthenticatedCentralRoute: typeof AuthenticatedCentralRoute
   AuthenticatedChurnRoute: typeof AuthenticatedChurnRoute
   AuthenticatedClientesRoute: typeof AuthenticatedClientesRoute
@@ -944,6 +965,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedAdminRoute: AuthenticatedAdminRoute,
   AuthenticatedAgendaRoute: AuthenticatedAgendaRoute,
   AuthenticatedArquivosRoute: AuthenticatedArquivosRoute,
+  AuthenticatedAtendimentoRoute: AuthenticatedAtendimentoRoute,
   AuthenticatedCentralRoute: AuthenticatedCentralRoute,
   AuthenticatedChurnRoute: AuthenticatedChurnRoute,
   AuthenticatedClientesRoute: AuthenticatedClientesRoute,

@@ -1,0 +1,65 @@
+// src/lib/atendimentoApi.ts
+// Acesso da aba Atendimento ao banco (RLS so_andre) e à função `atendimento`. Tabelas fora dos tipos gerados: `as any`.
+import { supabase } from "@/integrations/supabase/client";
+import { chamarFuncao } from "@/lib/relatoriosApi";
+
+const t = (nome: string) => supabase.from(nome as any) as any;
+const ok = ({ error }: { error: { message: string } | null }) => { if (error) throw new Error(error.message); };
+
+export type EstadoSug = "pendente" | "agendada" | "enviando" | "enviada" | "descartada" | "falhou" | "substituida";
+export interface Sugestao {
+  id: string; rodada: string; cliente: string; agencia: string; etiqueta: "effect" | "pessoal" | "spike" | "alt";
+  chat_nome: string; chat_tipo: "grupo" | "privado"; telefone: string | null; jid: string | null;
+  texto: string; texto_original: string; texto_antes_ia: string | null; motivo: string; estado: EstadoSug;
+  erro: string | null; aviso_mencao: string | null; agendada_para: string | null; lote: string | null; enviada_em: string | null; criado_em: string;
+}
+export interface Alerta {
+  id: string; tipo: "sem_resposta" | "privado" | "pedido_spike" | "pedido_alt"; cliente: string; etiqueta: string;
+  chat_nome: string; chat_tipo: string; ultima_msg_em: string | null; trecho: string; estado: "aberto" | "resolvido";
+  resolvido_por: string | null; resolvido_em: string | null; criado_em: string;
+}
+
+const SETE_DIAS = () => new Date(Date.now() - 7 * 86400e3).toISOString();
+
+export async function listarSugestoes(): Promise<Sugestao[]> {
+  const { data, error } = await t("atendimento_sugestoes").select("*")
+    .or(`estado.in.(pendente,agendada,enviando,falhou),atualizado_em.gte.${SETE_DIAS()}`).order("criado_em", { ascending: true });
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}
+export async function listarAlertas(): Promise<Alerta[]> {
+  const { data, error } = await t("atendimento_alertas").select("*").or(`estado.eq.aberto,resolvido_em.gte.${SETE_DIAS()}`).order("criado_em", { ascending: false });
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}
+export async function listarGrupos(): Promise<{ jid: string; nome: string }[]> {
+  const { data, error } = await t("relatorios_envio_grupos").select("jid, nome").order("nome");
+  if (error) throw new Error(error.message);
+  return data ?? [];
+}
+
+const agora = () => new Date().toISOString();
+export async function salvarTexto(id: string, texto: string) { ok(await t("atendimento_sugestoes").update({ texto, atualizado_em: agora() }).eq("id", id).in("estado", ["pendente", "falhou"])); }
+export async function escolherDestino(id: string, jid: string, nome: string) { ok(await t("atendimento_sugestoes").update({ jid, chat_nome: nome, atualizado_em: agora() }).eq("id", id).in("estado", ["pendente", "falhou"])); }
+export async function descartar(ids: string[]) { ok(await t("atendimento_sugestoes").update({ estado: "descartada", atualizado_em: agora() }).in("id", ids).in("estado", ["pendente", "falhou"])); }
+export async function resolverAlerta(id: string) { ok(await t("atendimento_alertas").update({ estado: "resolvido", resolvido_por: "André", resolvido_em: agora() }).eq("id", id)); }
+export async function desfazerIA(id: string, textoAnterior: string) { ok(await t("atendimento_sugestoes").update({ texto: textoAnterior, texto_antes_ia: null, atualizado_em: agora() }).eq("id", id)); }
+
+export async function agendarSugestoes(ids: string[], quando: Date | null): Promise<number> {
+  const j = await chamarFuncao("atendimento", JSON.stringify({ acao: "agendar", ids, quando: quando ? quando.toISOString() : null }), "application/json", "Não foi possível agendar.");
+  return j.agendadas as number;
+}
+export async function cancelarAgendadas(ids: string[]): Promise<void> { await chamarFuncao("atendimento", JSON.stringify({ acao: "cancelar", ids }), "application/json", "Não foi possível cancelar."); }
+export async function melhorarTexto(id: string, pedido?: string): Promise<string> {
+  const j = await chamarFuncao("atendimento", JSON.stringify({ acao: "melhorar", id, pedido: pedido?.trim() || undefined }), "application/json", "Não foi possível melhorar com a IA.");
+  return j.texto as string;
+}
+
+/** Pendentes + alertas abertos (contador do menu). */
+export async function contarAbertos(): Promise<number> {
+  const [a, b] = await Promise.all([
+    t("atendimento_sugestoes").select("id", { count: "exact", head: true }).eq("estado", "pendente"),
+    t("atendimento_alertas").select("id", { count: "exact", head: true }).eq("estado", "aberto"),
+  ]);
+  return (a.count ?? 0) + (b.count ?? 0);
+}

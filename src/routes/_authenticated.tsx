@@ -26,6 +26,7 @@ import { LINK_HOJE, NAV_GROUPS } from "@/lib/nav";
 import { toast } from "sonner";
 import { limparIdToken } from "@/lib/googleAuth";
 import { marcarTodosVistos, useAvisosFormularios } from "@/lib/formulariosEnvios";
+import { contarAbertos } from "@/lib/atendimentoApi";
 import { PopupLembretes } from "@/components/lembretes/PopupLembretes";
 
 export const Route = createFileRoute("/_authenticated")({
@@ -112,7 +113,14 @@ function AuthenticatedLayout({ session }: { session: any }) {
   }, []);
   const grupos = useMemo(() => aplicarMenu(NAV_GROUPS, menuCfg), [menuCfg]);
   const { naoVistos: avisosNaoVistos } = useAvisosFormularios();
-  const contadoresMenu = useMemo(() => ({ "/dados-internos": avisosNaoVistos.length }), [avisosNaoVistos]);
+  const [abertosAtendimento, setAbertosAtendimento] = useState(0);
+  useEffect(() => {
+    const ler = () => { contarAbertos().then(setAbertosAtendimento).catch(() => {}); };
+    ler();
+    const h = setInterval(ler, 60_000);
+    return () => clearInterval(h);
+  }, []);
+  const contadoresMenu = useMemo(() => ({ "/dados-internos": avisosNaoVistos.length, "/atendimento": abertosAtendimento }), [avisosNaoVistos, abertosAtendimento]);
   const fecharMenuCelular = useCallback(() => setIsSidebarOpen(false), []);
   // Painel e Editorial trocam o menu lateral do computador por doca/seções; a Clássica não muda
   const { aparencia } = useAparencia();
@@ -302,7 +310,7 @@ function AuthenticatedLayout({ session }: { session: any }) {
             </Button>
           </div>
 
-          <NavLateral grupos={gruposMenu} onNavegar={fecharMenuCelular} onAbrirMenu={abrirMenu} contadores={contadoresMenu} onLimparContador={() => { marcarTodosVistos().catch(() => toast.error("Não consegui limpar as notificações")); }} />
+          <NavLateral grupos={gruposMenu} onNavegar={fecharMenuCelular} onAbrirMenu={abrirMenu} contadores={contadoresMenu} onLimparContador={(to) => { if (to === "/dados-internos") marcarTodosVistos().catch(() => toast.error("Não consegui limpar as notificações")); }} />
 
           <div className="p-3 border-t border-sidebar-border">
             <div className="flex items-center gap-3 px-2 py-1.5 rounded-lg">

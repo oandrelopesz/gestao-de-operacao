@@ -36,7 +36,7 @@ export function aplicarMenu<L extends { to: string }>(
 /** Menu das aparências Painel e Editorial (a Clássica segue com os grupos do NAV_GROUPS). */
 export const GRUPOS_NOVOS: { title: string; tos: string[] }[] = [
   { title: "Hoje", tos: ["/hoje", "/", "/agenda", "/lembretes", "/dashboard"] },
-  { title: "Clientes", tos: ["/clientes", "/onboarding", "/roadmap", "/saldo", "/relatorios", "/nps", "/dados-internos", "/acessos", "/central", "/fireflies"] },
+  { title: "Clientes", tos: ["/clientes", "/onboarding", "/roadmap", "/saldo", "/relatorios", "/atendimento", "/nps", "/dados-internos", "/acessos", "/central", "/fireflies"] },
   { title: "Marketing e canais", tos: ["/instagram", "/conteudo", "/gmn", "/swipe", "/utm", "/transcritor"] },
   { title: "Comercial e dinheiro", tos: ["/crm", "/financeiro", "/taxas"] },
   { title: "Meu cérebro", tos: ["/notas", "/ideias", "/links", "/arquivos", "/fluxogramas", "/cursos", "/livros", "/habilidades", "/radar", "/ver-depois"] },

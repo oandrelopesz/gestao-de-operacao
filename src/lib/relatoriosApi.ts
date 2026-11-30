@@ -147,7 +147,7 @@ export async function listarGerados(): Promise<Record<string, GeradoRel>> {
   return Object.fromEntries((data ?? []).map((r: GeradoRel) => [r.cliente_id, r]));
 }
 
-async function chamarFuncao(nome: string, corpo: BodyInit, tipo: string, falha: string): Promise<any> {
+export async function chamarFuncao(nome: string, corpo: BodyInit, tipo: string, falha: string): Promise<any> {
   const { data } = await supabase.auth.getSession();
   if (!data.session) throw new Error("Sessão expirada. Entre de novo.");
   const r = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/${nome}`, {

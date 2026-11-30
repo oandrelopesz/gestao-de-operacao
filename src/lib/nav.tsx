@@ -35,6 +35,7 @@ import {
   Percent,
   Sun,
   FileBarChart,
+  Headset,
 } from "lucide-react";
 
 export interface NavLink {
@@ -59,6 +60,7 @@ export const NAV_GROUPS: { title: string; links: NavLink[] }[] = [
       { label: "Planilha/CRM", icon: <KeyRound size={17} />, to: "/acessos", palavras: ["acessos", "senhas", "logins", "credenciais"] },
       { label: "Saldo", icon: <Wallet size={17} />, to: "/saldo", palavras: ["verba", "recarga", "anúncios", "ads", "créditos"] },
       { label: "Relatórios", icon: <FileBarChart size={17} />, to: "/relatorios", palavras: ["relatório", "relatórios", "semanal", "performance", "google ads", "meta ads", "tiktok", "obsidian"] },
+      { label: "Atendimento", icon: <Headset size={17} />, to: "/atendimento", palavras: ["grok", "whatsapp", "mensagens", "sugestões", "alertas", "clientes", "atendimento", "aprovar"] },
       { label: "NPS de Clientes", icon: <MessageSquare size={17} />, to: "/nps", palavras: ["satisfação", "pesquisa", "avaliação"] },
       { label: "Dados internos", icon: <Inbox size={17} />, to: "/dados-internos", palavras: ["briefing", "contrato", "catálogo", "formulários", "respostas", "drive", "e-commerce"] },
       { label: "Instagram", icon: <Instagram size={17} />, to: "/instagram", palavras: ["instagram", "posts", "reels", "carrossel", "agendar", "business suite", "meta", "redes sociais"] },

@@ -1112,3 +1112,18 @@ Só depois de o Grok entregar uma rodada real e o André conferir tudo na trava,
 - **Spec coverage:** dados (Task 1, com `agencia`, `lote`, `enviando_ate`, `texto_antes_ia`); portas Grok/aba/cron (Tasks 4-5); resolução de destino, trava, duplicado, menções (Tasks 4-5); aviso pela instância API (Task 4 `avisar`); agendamento, fila com pausa aleatória e resumo de lote (Task 5); Melhorar com IA com trava de números (Task 5); aba, filtro por agência, massa, histórico (Task 7); contador (Task 7); erros e testes (Tasks 2, 5, 8); prompt do Grok com horário 5h-6h e liberação (Task 8). Sem lacuna.
 - **Placeholders:** nenhum "TODO/TBD". A única parte guiada por sondagem é a forma do JSON de participantes da Evolution (Task 5, Step 7), com código dos dois caminhos e a reserva definida.
 - **Tipos:** `Sugestao`/`Alerta` (Task 6) casam com as colunas da Task 1; ações `agendar`/`cancelar`/`melhorar` da Task 5 casam com `atendimentoApi.ts`; `casarMencoes`, `duplicado`, `esperaAte`, `pausaAleatoria`, `resumoLote` usados na Task 5 são os exportados na Task 2.
+
+---
+
+## Itens Jev (execução)
+
+Cada item referencia a Task do plano acima (o código está lá, verbatim). Sem commit, push, deploy ou secret nos itens Haiku: isso é feito na sessão principal.
+
+- [x] A1 | files: supabase/functions/atendimento/regras.ts,supabase/functions/atendimento/regras.test.ts,package.json | check: node --test supabase/functions/atendimento/regras.test.ts | exec: haiku | Task 2 passos 1 a 5: gravar regras.ts e regras.test.ts exatamente como no plano, rodar o teste e ajustar o script test do package.json para incluir supabase/functions/*/*.test.ts. Sem commit.
+- [x] A2 | files: supabase/functions/_comum/evolution.ts,supabase/functions/relatorios-envio/index.ts | check: grep -c instBusiness supabase/functions/relatorios-envio/index.ts | exec: haiku | Task 3 passos 1 e 2: criar _comum/evolution.ts e fazer relatorios-envio usar evoBase(instBusiness()) com o import novo. Sem deploy, sem commit.
+- [x] A3 | files: supabase/migrations/20261130120000_atendimento.sql | check: ls supabase/migrations/20261130120000_atendimento.sql | exec: sonnet | Task 1: gravar a migration, aplicar no banco uajusldnvzgakffofkhl (MCP apply_migration) e conferir tabelas, cron e policies. Migration de banco: sessão principal.
+- [x] A4 | files: supabase/functions/atendimento/index.ts,supabase/config.toml | after: A1,A2,A3 | check: ls supabase/functions/atendimento/index.ts | exec: sonnet | Task 4 passos 1 e 2 (código); passos 3 a 5 (secrets, deploy e teste da porta do Grok) na sessão principal.
+- [x] A5 | files: supabase/functions/atendimento/index.ts | after: A4 | check: ls supabase/functions/atendimento/index.ts | exec: sonnet | Task 5 passos 1 a 6 (agendar, cancelar, melhorar, enviarUma, tick, roteador); passos 7 e 8 na sessão principal.
+- [x] A6 | files: src/lib/relatoriosApi.ts,src/lib/atendimentoApi.ts | after: A3 | check: npx tsc --noEmit -p . | exec: haiku | Task 6: exportar chamarFuncao em relatoriosApi.ts e criar atendimentoApi.ts exatamente como no plano. Sem commit.
+- [x] A7 | files: src/components/atendimento/CartaoSugestao.tsx,src/components/atendimento/AlertasLista.tsx,src/routes/_authenticated/atendimento.tsx,src/lib/nav.tsx,src/routes/_authenticated.tsx,src/routeTree.gen.ts | after: A6 | check: npx tsc --noEmit -p . | exec: sonnet | Task 7 passos 1 a 5 (UI no padrão de links.tsx e EnvioRelatorios.tsx); passo 6 (playwright) na sessão principal.
+- [x] A8 | files: docs/ | after: A5,A7 | check: npm test | exec: opus | Task 8: secrets, deploy das funções, E2E na trava, push, cofre e prompt do Grok. Segurança e deploy: sessão principal, não despachar.

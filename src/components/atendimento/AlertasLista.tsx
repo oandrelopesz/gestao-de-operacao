@@ -1,0 +1,56 @@
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { resolverAlerta, type Alerta } from "@/lib/atendimentoApi";
+
+const ICONE: Record<Alerta["tipo"], string> = { sem_resposta: "⏰", privado: "📩", pedido_spike: "🔷", pedido_alt: "🟣" };
+const hora = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+const dataHora = new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" });
+
+function ha(iso: string): string {
+  const min = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+  if (min < 60) return `há ${min} min`;
+  const h = Math.floor(min / 60);
+  return h < 24 ? `há ${h}h${String(min % 60).padStart(2, "0")}` : `há ${Math.floor(h / 24)} d`;
+}
+
+export function AlertasLista({ alertas, onMudou }: { alertas: Alerta[]; onMudou: () => void }) {
+  const abertos = alertas.filter((a) => a.estado === "aberto");
+  const resolvidos = alertas.filter((a) => a.estado === "resolvido");
+  const resolver = async (id: string) => {
+    try { await resolverAlerta(id); onMudou(); } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível resolver."); }
+  };
+  return (
+    <div className="space-y-4">
+      {abertos.length === 0 && <p className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">Nenhum alerta aberto.</p>}
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        {abertos.map((a) => (
+          <div key={a.id} className="flex min-w-0 flex-col gap-1.5 rounded-lg border bg-card p-3">
+            <div className="flex items-start gap-2">
+              <span aria-hidden className="text-base leading-none">{ICONE[a.tipo]}</span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium">{a.cliente}</p>
+                <p className="truncate text-xs text-muted-foreground">{a.chat_nome}</p>
+              </div>
+              <Button size="sm" variant="outline" onClick={() => void resolver(a.id)}>Resolver</Button>
+            </div>
+            {a.ultima_msg_em && <p className="text-xs text-muted-foreground">Última mensagem às {hora.format(new Date(a.ultima_msg_em))} ({ha(a.ultima_msg_em)})</p>}
+            {a.trecho && <p className="line-clamp-3 whitespace-pre-line text-sm">{a.trecho}</p>}
+          </div>
+        ))}
+      </div>
+      {resolvidos.length > 0 && (
+        <details className="rounded-lg border bg-card p-3">
+          <summary className="cursor-pointer text-sm font-medium">Resolvidos (7 dias) · {resolvidos.length}</summary>
+          <ul className="mt-2 space-y-2">
+            {resolvidos.map((a) => (
+              <li key={a.id} className="text-sm">
+                <span aria-hidden>{ICONE[a.tipo]} </span><span className="font-medium">{a.cliente}</span>
+                <span className="text-muted-foreground"> · {a.chat_nome}{a.resolvido_em ? ` · resolvido por ${a.resolvido_por ?? "alguém"} em ${dataHora.format(new Date(a.resolvido_em))}` : ""}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
