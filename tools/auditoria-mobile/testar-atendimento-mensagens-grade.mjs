@@ -17,6 +17,7 @@ for (const [nome, tela] of [["desktop", { width: 1440, height: 900 }], ["celular
   await p.getByRole("button", { name: /^Mensagens/ }).click();
   await p.locator("textarea").first().waitFor({ timeout: 15_000 });
   await p.waitForTimeout(1000);
+  ok(await p.getByRole("button", { name: /^Ocultos/ }).count() === 1 && await p.getByRole("button", { name: "Ocultar" }).count() > 0, `${nome}: chip Ocultos e botão Ocultar`);
   const colunas = await p.evaluate(() => { const g = document.querySelector("div.grid.grid-cols-1"); return g ? getComputedStyle(g).gridTemplateColumns.split(" ").length : 0; });
   ok(colunas === (nome === "desktop" ? 4 : 1), `${nome}: ${colunas} coluna(s)`);
   ok(await p.evaluate(() => document.documentElement.scrollWidth) <= tela.width, `${nome}: sem rolagem lateral`);

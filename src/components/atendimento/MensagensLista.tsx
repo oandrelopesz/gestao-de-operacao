@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarClock, CheckSquare, Loader2, Search, Send, Sparkles, Undo2, X } from "lucide-react";
+import { CalendarClock, CheckSquare, Eye, EyeOff, Loader2, Search, Send, Sparkles, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -30,6 +30,7 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
   const [busca, setBusca] = useEstadoF5("msg_busca", "");
   const [agencia, setAgencia] = useEstadoF5("msg_agencia", "Todas");
   const [tipo, setTipo] = useEstadoF5<Tipo>("msg_tipo", "todos");
+  const [verOcultos, setVerOcultos] = useState(false);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [rascunhos, setRascunhos] = useState<Record<string, string>>({});
 
@@ -54,15 +55,23 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
 
   const agLabel = useCallback((c: ClienteRel) => meta(c.agencia)?.label ?? c.agencia, [meta]);
   const base = useMemo(() => clientes.filter((c) => {
-    if (ocultos.has(c.id) || (agencia !== "Todas" && agLabel(c) !== agencia)) return false;
+    if (ocultos.has(c.id) !== verOcultos || (agencia !== "Todas" && agLabel(c) !== agencia)) return false;
     const d = destinos[c.id];
     return tipo === "todos" ? true : tipo === "sem" ? !d : d?.tipo === tipo;
-  }), [clientes, ocultos, agencia, tipo, destinos, agLabel]);
+  }), [clientes, ocultos, verOcultos, agencia, tipo, destinos, agLabel]);
   const lista = useBusca(base, busca, (c) => [c.nome, destinos[c.id]?.nome ?? ""]).itens;
   const enviaveis = lista.filter((c) => destinos[c.id]);
   const marcados = [...sel].filter((id) => destinos[id]);
   const alternar = (id: string, v: boolean) => setSel((p) => { const n = new Set(p); if (v) n.add(id); else n.delete(id); return n; });
 
+  const ocultar = async (c: ClienteRel, v: boolean) => {
+    try {
+      const r = v ? await t("atendimento_ocultos").upsert({ cliente_id: c.id }) : await t("atendimento_ocultos").delete().eq("cliente_id", c.id);
+      if (r.error) throw r.error;
+      setOcultos((p) => { const n = new Set(p); if (v) n.add(c.id); else n.delete(c.id); return n; });
+      setSel((p) => { const n = new Set(p); n.delete(c.id); return n; });
+    } catch (e) { toast.error(msg(e, "Não foi possível ocultar.")); }
+  };
   const abrir = (ids: string[], inicial = "") => { setTexto(inicial); setAntesIA(null); setPedidoIA(""); setQuando(""); setPara(ids); };
   const melhorar = async () => {
     if (!texto.trim()) { toast.error("Escreva a mensagem primeiro."); return; }
@@ -102,6 +111,7 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
         {TIPOS.map(([id, nome]) => <button key={id} type="button" className={chip(tipo === id)} onClick={() => setTipo(id)}>{nome}</button>)}
       </div>
       <div className="flex flex-wrap gap-1">
+        <button type="button" className={chip(verOcultos)} onClick={() => setVerOcultos(!verOcultos)}>Ocultos · {ocultos.size}</button>
         {["Todas", ...agencias.map((a) => a.label)].map((a) => <button key={a} type="button" className={chip(agencia === a)} onClick={() => setAgencia(a)}>{a}</button>)}
       </div>
 
@@ -117,6 +127,9 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
                   <p className="truncate text-sm font-medium">{c.nome}</p>
                   <p className="truncate text-xs text-muted-foreground">{agLabel(c)}</p>
                 </div>
+                <Button size="icon" variant="ghost" className="-mr-1 -mt-1 h-7 w-7 shrink-0" title={ocultos.has(c.id) ? "Reexibir" : "Ocultar"} aria-label={ocultos.has(c.id) ? "Reexibir" : "Ocultar"} onClick={() => void ocultar(c, !ocultos.has(c.id))}>
+                  {ocultos.has(c.id) ? <Eye size={14} /> : <EyeOff size={14} />}
+                </Button>
               </div>
               {d ? <Badge variant="secondary" className="max-w-full justify-start truncate">{d.tipo === "grupo" ? "Grupo" : "Contato"}: {d.nome}</Badge> : <Badge variant="outline" className="max-w-full justify-start whitespace-normal text-destructive">Sem destino (ligue na subaba Clientes)</Badge>}
               <Textarea value={rascunho} disabled={!d} rows={3} className="resize-y text-sm" placeholder="Escreva a mensagem..." aria-label={`Mensagem para ${c.nome}`}
