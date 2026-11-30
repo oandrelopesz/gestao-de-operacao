@@ -186,3 +186,9 @@ test("mesesCobrados: contrato encerrado para no último mês cobrado; encerramen
   assert.deepEqual(mesesCobrados("2026-08-01", "2026-11-05", "2026-10-01"), ["2026-08", "2026-09", "2026-10"]);
   assert.deepEqual(mesesCobrados("2026-08-01", "2026-09-05", "2026-12-01"), ["2026-08", "2026-09"]);
 });
+
+test("mesesCobrados: previsão estende meses à frente e respeita cobranca_ate", () => {
+  assert.deepEqual(mesesCobrados("2026-11-01", "2026-11-15", null, 1), ["2026-11", "2026-12"]);
+  assert.deepEqual(mesesCobrados("2026-11-01", "2026-12-15", null, 1), ["2026-11", "2026-12", "2027-01"]);
+  assert.deepEqual(mesesCobrados("2026-10-01", "2026-11-15", "2026-11-30", 1), ["2026-10", "2026-11"]);
+});

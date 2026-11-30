@@ -77,12 +77,15 @@ function proximoMes(mes: string): string {
 }
 
 /** "YYYY-MM" de cada mês de `desde` até o mês de `hoje` (inclusive). Data inválida ou de ano fora de 2020-2100 vale como setembro de 2026. */
-export function mesesCobrados(desde: string | null | undefined, hoje: string, ate?: string | null): string[] {
+export function mesesCobrados(desde: string | null | undefined, hoje: string, ate?: string | null, previsao = 0): string[] {
   const pedido = String(desde ?? "").slice(0, 7);
   const inicio = mesDeCobrancaValido(pedido) ? pedido : COBRANCA_DESDE_PADRAO.slice(0, 7);
   // Contrato encerrado: o último mês cobrado é "cobranca_ate" (se vier antes de hoje)
   const encerra = String(ate ?? "").slice(0, 7);
-  const fim = mesDeCobrancaValido(encerra) && encerra < hoje.slice(0, 7) ? encerra : hoje.slice(0, 7);
+  // `previsao`: meses à frente de hoje (projeção, sem registro de recebimento)
+  let limite = hoje.slice(0, 7);
+  for (let i = 0; i < previsao; i++) limite = proximoMes(limite);
+  const fim = mesDeCobrancaValido(encerra) && encerra < limite ? encerra : limite;
   const out: string[] = [];
   for (let mes = inicio; mes <= fim && out.length < 600; mes = proximoMes(mes)) out.push(mes);
   return out;
@@ -114,10 +117,10 @@ export function parcelasComForma(fonte: FonteCobravel) {
  * Cada parcela de cada mês cobrado da fonte, do mês mais antigo ao atual. `registros` precisa ser só os da fonte
  * (a função casa por mês e parcela, não por `fonte_id`).
  */
-export function cobrancasDaFonte(fonte: FonteCobravel, registros: RegistroRecebimento[], hoje: string): Cobranca[] {
+export function cobrancasDaFonte(fonte: FonteCobravel, registros: RegistroRecebimento[], hoje: string, previsao = 0): Cobranca[] {
   const parcelas = parcelasComForma(fonte);
   const out: Cobranca[] = [];
-  for (const mes of mesesCobrados(fonte.cobranca_desde, hoje, fonte.cobranca_ate)) {
+  for (const mes of mesesCobrados(fonte.cobranca_desde, hoje, fonte.cobranca_ate, previsao)) {
     parcelas.forEach((p, i) => {
       const numero = i + 1;
       const registro = registros.find((r) => r.mes_referencia.slice(0, 7) === mes && (r.parcela ?? 1) === numero) ?? null;
@@ -192,7 +195,7 @@ export function calendarioDaFonte(cobrancas: Cobranca[], hoje: string, n = 12) {
  * Meses da navegação da aba: do `cobranca_desde` mais antigo das fontes (inválido vale como setembro de 2026, como em
  * `mesesCobrados`; sem fontes, também) até o mês atual. Nunca fica vazia: o mês atual sempre está na lista.
  */
-export function mesesNavegaveis(fontes: FonteCobravel[], hoje: string): string[] {
+export function mesesNavegaveis(fontes: FonteCobravel[], hoje: string, previsao = 0): string[] {
   const padrao = COBRANCA_DESDE_PADRAO.slice(0, 7);
   const atual = hoje.slice(0, 7);
   const inicios = fontes
@@ -202,7 +205,7 @@ export function mesesNavegaveis(fontes: FonteCobravel[], hoje: string): string[]
     })
     .sort();
   const primeiro = inicios[0] ?? padrao;
-  return mesesCobrados(`${primeiro < atual ? primeiro : atual}-01`, hoje);
+  return mesesCobrados(`${primeiro < atual ? primeiro : atual}-01`, hoje, null, previsao);
 }
 
 /** "YYYY-MM" dentro dos meses navegáveis; senão o mês atual, ou o último da lista se o atual não estiver nela. */

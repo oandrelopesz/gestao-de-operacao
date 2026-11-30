@@ -101,6 +101,9 @@ import { MensagemBusca } from "@/components/MensagemBusca";
 import { useEstadoF5 } from "@/lib/estadoF5";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
+/** Meses à frente do atual que a aba mostra como previsão (sem registro de recebimento). */
+const PREVISAO_MESES = 1;
+
 const TITULO_CARTAO = {
   previsto: "Previsto",
   recebido: "Já recebido",
@@ -332,13 +335,13 @@ function FinanceiroPage() {
       data.map((f) => {
         const pc = f.por_cliente;
         const fonte = pc ? { ...f, valorDoMes: (m: string) => valorDoMesPorCliente(pc, m) } : f;
-        return [f.fonte_id, cobrancasDaFonte(fonte, registrosPorFonte.get(f.fonte_id) ?? [], hoje)];
+        return [f.fonte_id, cobrancasDaFonte(fonte, registrosPorFonte.get(f.fonte_id) ?? [], hoje, PREVISAO_MESES)];
       }),
     );
   }, [data, registros, hoje]);
 
   // Mês escolhido (da URL), dentro dos meses navegáveis; inválido ou fora deles vira o mês atual
-  const navegaveis = useMemo(() => mesesNavegaveis(data, hoje), [data, hoje]);
+  const navegaveis = useMemo(() => mesesNavegaveis(data, hoje, PREVISAO_MESES), [data, hoje]);
   const mes = mesEscolhido(busca.mes, navegaveis, hoje);
   const posicaoDoMes = navegaveis.indexOf(mes);
   const irParaMes = (alvo: string) => {
