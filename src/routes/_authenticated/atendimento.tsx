@@ -187,10 +187,10 @@ function Atendimento() {
 
       {erro && <p className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">{erro}</p>}
 
-      <div className="flex gap-1 border-b">
+      <div className="flex gap-1 overflow-x-auto border-b">
         {([["sugestoes", "Sugestões", contagem.pendentes], ["mensagens", "Mensagens", 0], ["alertas", "Alertas", abertos], ["clientes", "Clientes", 0]] as const).map(([id, nome, n]) => (
           <button key={id} type="button" onClick={() => setAba(id)}
-            className={cn("-mb-px flex items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium", aba === id ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
+            className={cn("-mb-px flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-sm font-medium", aba === id ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
             {nome}
             {n > 0 && <span className="rounded-full bg-primary px-1.5 text-[10px] tabular-nums text-primary-foreground">{n}</span>}
           </button>
