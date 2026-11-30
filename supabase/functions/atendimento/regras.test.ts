@@ -42,8 +42,9 @@ test("validarSugestoes: erros apontam o campo", () => {
 });
 
 test("validarAlerta e validarResolvido", () => {
-  const a = validarAlerta({ tipo: "sem_resposta", cliente: "Neuza", etiqueta: "effect", chat: "G", tipo_chat: "grupo", ultima_msg_em: "2026-12-01T14:10:00-03:00", trecho: "oi" });
+  const a = validarAlerta({ tipo: "sem_resposta", cliente: "Neuza", etiqueta: "effect", chat: "G", tipo_chat: "grupo", ultima_msg_em: "2026-12-01T14:10:00-03:00", trecho: "oi", sugestao: "Oi! Já te respondo." });
   assert.ok(a.ok);
+  assert.ok(!validarAlerta({ tipo: "privado", cliente: "N", etiqueta: "effect", chat: "G", tipo_chat: "grupo" }).ok); // sem sugestao
   assert.ok(!validarAlerta({ tipo: "x", cliente: "N", etiqueta: "effect", chat: "G", tipo_chat: "grupo" }).ok);
   assert.ok(!validarAlerta({ tipo: "privado", cliente: "N", etiqueta: "effect", chat: "G", tipo_chat: "grupo", ultima_msg_em: "ontem" }).ok);
   const r = validarResolvido({ chat: "G", por: "Marcos" });

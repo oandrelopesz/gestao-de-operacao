@@ -89,17 +89,56 @@ async function porAlerta(c: any): Promise<Response> {
   const v = validarAlerta(c);
   if (!v.ok) return json(400, { ok: false, erro: v.erro });
   const a = v.valor, sb = banco();
-  const jid = a.chat_tipo === "privado" ? (jidDeTelefone(a.telefone) ?? null) : null;
   const { data: aberto } = await sb.from("atendimento_alertas").select("id").eq("estado", "aberto").eq("tipo", a.tipo).ilike("chat_nome", a.chat.replace(/[%_]/g, "\\$&")).limit(1);
   if (aberto?.length) {
-    await sb.from("atendimento_alertas").update({ ultima_msg_em: a.ultima_msg_em, trecho: a.trecho }).eq("id", aberto[0].id);
+    // O Grok reenvia o alerta a cada rodada: atualiza trecho e resposta sugerida, sem avisar de novo.
+    await sb.from("atendimento_alertas").update({ ultima_msg_em: a.ultima_msg_em, trecho: a.trecho, sugestao: a.sugestao }).eq("id", aberto[0].id);
     return json(200, { ok: true, novo: false, aviso: "sem aviso (alerta já aberto)" });
   }
+  // destino da resposta: telefone, contato já visto, grupo de nome único ou destino ligado ao cliente
+  const [gr, cl, ct] = await Promise.all([
+    sb.from("relatorios_envio_grupos").select("jid, nome"),
+    sb.from("clientes").select("id, nome, agencia").eq("arquivado", false),
+    sb.from("atendimento_contatos").select("chat_nome, jid").eq("chat_nome", norm(a.chat)),
+  ]);
+  let jid: string | null = jidDeTelefone(a.telefone) ?? ct.data?.[0]?.jid ?? null;
+  if (!jid && a.chat_tipo === "grupo") {
+    const achados = (gr.data ?? []).filter((g: any) => norm(g.nome) === norm(a.chat));
+    jid = achados.length === 1 ? achados[0].jid : null;
+  }
+  if (!jid) {
+    const cli = casarCliente(a.cliente, cl.data ?? []);
+    if (cli) { const { data: d } = await sb.from("relatorios_envio_destinos").select("jid").eq("cliente_id", cli.id).limit(1); jid = d?.[0]?.jid ?? null; }
+  }
   const { error } = await sb.from("atendimento_alertas").insert({
-    tipo: a.tipo, cliente: a.cliente, etiqueta: a.etiqueta, chat_nome: a.chat, chat_tipo: a.chat_tipo, telefone: a.telefone, jid, ultima_msg_em: a.ultima_msg_em, trecho: a.trecho,
+    tipo: a.tipo, cliente: a.cliente, etiqueta: a.etiqueta, chat_nome: a.chat, chat_tipo: a.chat_tipo, telefone: a.telefone, jid,
+    ultima_msg_em: a.ultima_msg_em, trecho: a.trecho, sugestao: a.sugestao,
   });
   if (error) return json(500, { ok: false, erro: `Não consegui gravar: ${error.message}` });
-  return json(200, { ok: true, novo: true, aviso: await avisar(avisoAlerta(a, Date.now())) });
+  return json(200, { ok: true, novo: true, sem_destino: !jid, aviso: await avisar(avisoAlerta(a, Date.now())) });
+}
+
+// André aprova (ou ajusta) a resposta sugerida do alerta: vai para a mesma fila das sugestões e o alerta fecha.
+async function responderAlerta(c: any): Promise<Response> {
+  const id = typeof c.id === "string" ? c.id : "", texto = typeof c.texto === "string" ? c.texto.trim().slice(0, 4000) : "";
+  if (!id || !texto) return json(400, { ok: false, erro: "Informe o alerta e o texto." });
+  const quando = c.quando == null ? new Date() : new Date(c.quando);
+  if (Number.isNaN(quando.getTime())) return json(400, { ok: false, erro: "Data inválida." });
+  const sb = banco();
+  const { data: al } = await sb.from("atendimento_alertas").select("*").eq("id", id).eq("estado", "aberto").maybeSingle();
+  if (!al) return json(404, { ok: false, erro: "Alerta não encontrado ou já resolvido." });
+  if (!al.jid) return json(409, { ok: false, erro: "Sem destino: ligue o grupo ou o contato deste cliente na subaba Clientes e tente de novo." });
+  const { data: cls } = await sb.from("clientes").select("id, nome, agencia").eq("arquivado", false);
+  const cli = casarCliente(al.cliente, cls ?? []);
+  const dia = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+  const { error } = await sb.from("atendimento_sugestoes").insert({
+    rodada: `alerta-${dia}`, cliente: al.cliente, cliente_id: cli?.id ?? null, agencia: cli?.agencia ?? (agenciaDaEtiqueta as any)[al.etiqueta] ?? "pessoais",
+    etiqueta: al.etiqueta, chat_nome: al.chat_nome, chat_tipo: al.chat_tipo, telefone: al.telefone, jid: al.jid,
+    texto, texto_original: al.sugestao || texto, motivo: "Resposta a alerta", estado: "agendada", agendada_para: quando.toISOString(), lote: crypto.randomUUID(),
+  });
+  if (error) return json(500, { ok: false, erro: `Não consegui gravar: ${error.message}` });
+  await sb.from("atendimento_alertas").update({ estado: "resolvido", resolvido_por: "André (resposta enviada)", resolvido_em: new Date().toISOString() }).eq("id", id);
+  return json(200, { ok: true });
 }
 
 async function porResolvido(c: any): Promise<Response> {
@@ -312,6 +351,7 @@ Deno.serve(async (req) => {
   if (acao === "cancelar") return await cancelar(corpo);
   if (acao === "melhorar") return await melhorar(corpo);
   if (acao === "avulsa") return await avulsa(corpo);
+  if (acao === "responder_alerta") return await responderAlerta(corpo);
   if (acao === "tick") return await tick();
   return json(400, { ok: false, erro: "Ação desconhecida." });
 });

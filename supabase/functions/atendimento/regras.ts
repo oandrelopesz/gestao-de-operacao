@@ -43,7 +43,7 @@ export function validarSugestoes(c: any): Validado<{ rodada: "effect" | "pessoai
   return { ok: true, valor: { rodada: c.rodada, itens } };
 }
 
-export interface ItemAlerta { tipo: TipoAlerta; cliente: string; etiqueta: Etiqueta; chat: string; chat_tipo: "grupo" | "privado"; telefone: string | null; ultima_msg_em: string | null; trecho: string }
+export interface ItemAlerta { tipo: TipoAlerta; cliente: string; etiqueta: Etiqueta; chat: string; chat_tipo: "grupo" | "privado"; telefone: string | null; ultima_msg_em: string | null; trecho: string; sugestao: string }
 export function validarAlerta(c: any): Validado<ItemAlerta> {
   if (!TIPOS_ALERTA.includes(c?.tipo)) return falha("tipo inválido (sem_resposta, privado, pedido_spike ou pedido_alt)");
   const cliente = txt(c.cliente); if (!cliente) return falha("cliente vazio");
@@ -55,7 +55,10 @@ export function validarAlerta(c: any): Validado<ItemAlerta> {
     if (Number.isNaN(Date.parse(c.ultima_msg_em))) return falha("ultima_msg_em não é uma data ISO");
     ultima = new Date(c.ultima_msg_em).toISOString();
   }
-  return { ok: true, valor: { tipo: c.tipo, cliente, etiqueta: c.etiqueta, chat, chat_tipo: c.tipo_chat, telefone: txt(c.telefone) || null, ultima_msg_em: ultima, trecho: txt(c.trecho).slice(0, 500) } };
+  // Alerta sem resposta sugerida não entra: o André só aprova ou ajusta, nunca escreve do zero.
+  const sugestao = txt(c.sugestao).slice(0, 4000);
+  if (!sugestao) return falha("sugestao vazia: todo alerta precisa chegar com a mensagem sugerida para responder");
+  return { ok: true, valor: { tipo: c.tipo, cliente, etiqueta: c.etiqueta, chat, chat_tipo: c.tipo_chat, telefone: txt(c.telefone) || null, ultima_msg_em: ultima, trecho: txt(c.trecho).slice(0, 500), sugestao } };
 }
 
 export function validarResolvido(c: any): Validado<{ chat: string; tipo: TipoAlerta | null; por: string; em: string | null }> {

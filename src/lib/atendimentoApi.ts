@@ -17,6 +17,7 @@ export interface Alerta {
   id: string; tipo: "sem_resposta" | "privado" | "pedido_spike" | "pedido_alt"; cliente: string; etiqueta: string;
   chat_nome: string; chat_tipo: string; ultima_msg_em: string | null; trecho: string; estado: "aberto" | "resolvido";
   resolvido_por: string | null; resolvido_em: string | null; criado_em: string;
+  sugestao: string; jid: string | null;
 }
 
 const SETE_DIAS = () => new Date(Date.now() - 7 * 86400e3).toISOString();
@@ -43,6 +44,11 @@ export async function salvarTexto(id: string, texto: string) { ok(await t("atend
 export async function escolherDestino(id: string, jid: string, nome: string) { ok(await t("atendimento_sugestoes").update({ jid, chat_nome: nome, atualizado_em: agora() }).eq("id", id).in("estado", ["pendente", "falhou"])); }
 export async function descartar(ids: string[]) { ok(await t("atendimento_sugestoes").update({ estado: "descartada", atualizado_em: agora() }).in("id", ids).in("estado", ["pendente", "falhou"])); }
 export async function resolverAlerta(id: string) { ok(await t("atendimento_alertas").update({ estado: "resolvido", resolvido_por: "André", resolvido_em: agora() }).eq("id", id)); }
+export async function salvarSugestaoAlerta(id: string, sugestao: string) { ok(await t("atendimento_alertas").update({ sugestao }).eq("id", id)); }
+/** Aprova a resposta do alerta: entra na fila de envio e o alerta fecha. */
+export async function responderAlerta(id: string, texto: string): Promise<void> {
+  await chamarFuncao("atendimento", JSON.stringify({ acao: "responder_alerta", id, texto }), "application/json", "Não foi possível enviar a resposta.");
+}
 export async function desfazerIA(id: string, textoAnterior: string) { ok(await t("atendimento_sugestoes").update({ texto: textoAnterior, texto_antes_ia: null, atualizado_em: agora() }).eq("id", id)); }
 
 export async function agendarSugestoes(ids: string[], quando: Date | null): Promise<number> {
