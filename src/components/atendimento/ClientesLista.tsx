@@ -9,12 +9,12 @@ import { DestinoEnvio } from "@/components/relatorios/DestinoEnvio";
 import { useAgencias } from "@/lib/agencias";
 import { useBusca } from "@/lib/useBusca";
 import { supabase } from "@/integrations/supabase/client";
-import { definirOculto, listarClientes, listarOcultos, salvarDestino, type ClienteRel, type DestinoEnvio as Destino } from "@/lib/relatoriosApi";
+import { listarClientes, salvarDestino, type ClienteRel, type DestinoEnvio as Destino } from "@/lib/relatoriosApi";
 
 const t = (nome: string) => supabase.from(nome as any) as any;
 const msg = (e: unknown) => (e instanceof Error ? e.message : "Não foi possível salvar.");
 
-/** Clientes do Atendimento: ligar o grupo (ou contato) de cada um, ocultar e arquivar. Usa as mesmas tabelas dos Relatórios. */
+/** Clientes do Atendimento: ligar o grupo (ou contato) de cada um, ocultar e arquivar. Destinos e arquivar são os mesmos dos Relatórios; ocultos são só do Atendimento. */
 export function ClientesLista({ onMudou }: { onMudou: () => void }) {
   const { agencias, meta } = useAgencias();
   const [clientes, setClientes] = useState<ClienteRel[]>([]);
@@ -28,9 +28,10 @@ export function ClientesLista({ onMudou }: { onMudou: () => void }) {
 
   const carregar = useCallback(async () => {
     try {
-      const [c, o, d] = await Promise.all([listarClientes(), listarOcultos(), t("relatorios_envio_destinos").select("cliente_id, jid, nome, tipo")]);
+      const [c, o, d] = await Promise.all([listarClientes(), t("atendimento_ocultos").select("cliente_id"), t("relatorios_envio_destinos").select("cliente_id, jid, nome, tipo")]);
       if (d.error) throw d.error;
-      setClientes(c); setOcultos(o.clientes);
+      if (o.error) throw o.error;
+      setClientes(c); setOcultos(new Set((o.data ?? []).map((r: any) => r.cliente_id)));
       setDestinos(Object.fromEntries((d.data ?? []).map((r: any) => [r.cliente_id, { jid: r.jid, nome: r.nome, tipo: r.tipo }])));
     } catch (e) { toast.error(msg(e)); }
   }, []);
@@ -54,7 +55,8 @@ export function ClientesLista({ onMudou }: { onMudou: () => void }) {
   };
   const ocultar = async (c: ClienteRel, v: boolean) => {
     try {
-      await definirOculto("cliente", c.id, v);
+      const r = v ? await t("atendimento_ocultos").upsert({ cliente_id: c.id }) : await t("atendimento_ocultos").delete().eq("cliente_id", c.id);
+      if (r.error) throw r.error;
       setOcultos((p) => { const n = new Set(p); if (v) n.add(c.id); else n.delete(c.id); return n; });
       onMudou();
     } catch (e) { toast.error(msg(e)); }
