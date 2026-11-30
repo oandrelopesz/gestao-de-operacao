@@ -288,7 +288,7 @@ export function FonteDialog({ aberto, onFechar, fonte, inicial, onSalvo }: Fonte
       } else {
         const { error } = await supabase
           .from("financeiro_fontes")
-          .insert([{ ...values, user_id: userId }]);
+          .insert([{ ...values, user_id: userId }] as any);
         if (error) throw error;
         toast.success("Fonte criada com sucesso");
       }
