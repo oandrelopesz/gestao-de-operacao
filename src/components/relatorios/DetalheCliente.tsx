@@ -33,7 +33,7 @@ export function argsDoCliente(a: {
       const tpl = a.templates.find((t) => t.id === a.uso[a.cliente.id]?.[rede]);
       return [{ rede, metricas: tpl?.metricas ?? null, linhas: a.linhas[conta.id] ?? [], anuncios: a.linhas[conta.id]?.anuncios }];
     }),
-    semana: { descricao: s?.descricao ?? "", acoes: s?.acoes ?? [], ajustes: s?.ajustes ?? [], recomendacoes: s?.recomendacoes, fechamento: s?.fechamento },
+    semana: { descricao: s?.sem_descricao ? "" : s?.descricao ?? "", acoes: s?.acoes ?? [], ajustes: s?.ajustes ?? [], recomendacoes: s?.recomendacoes, fechamento: s?.fechamento },
   };
 }
 

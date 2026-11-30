@@ -20,7 +20,7 @@ const rotuloAjuste = (r: Rede) => `${r === "google" ? "Conversões" : "Resultado
 const numeroDe = (s: string) => Number(s.trim().replace(",", "."));
 
 /** Descrição da semana vale só se foi escrita para a semana do relatório atual. */
-export const descricaoValida = (s: SemanaRel | undefined, semanaRef: string) => !!s && s.semana === semanaRef && s.descricao.trim() !== "";
+export const descricaoValida = (s: SemanaRel | undefined, semanaRef: string) => !!s && s.semana === semanaRef && (!!s.sem_descricao || s.descricao.trim() !== "");
 
 /** Pede à IA (iaDaSemana) e devolve a sugestão com a marca dos números usados. */
 export type MelhorarSemana = (descricao: string, acoes: string[], soRec: boolean) => Promise<SugestaoSemana>;
@@ -38,6 +38,7 @@ export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, melhora
 }) {
   const atual = semana && semana.semana === semanaRef ? semana : undefined;
   const [descricao, setDescricao] = useState(atual?.descricao ?? "");
+  const [semDesc, setSemDesc] = useState(!!atual?.sem_descricao);
   const [parcial, setParcial] = useState("");
   const [acoes, setAcoes] = useState<string[]>(atual?.acoes?.length ? atual.acoes : [""]);
   const [ajustes, setAjustes] = useState<{ rede: Rede; valor: string }[]>(
@@ -54,26 +55,27 @@ export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, melhora
   const mudarSugestao = (s: SugestaoSemana) => (sugestaoLocal ? setSugestao(s) : onMudarExterna?.(s));
   const fecharSugestao = () => { setSugestao(null); onLimparExterna?.(); };
   const [melhorando, setMelhorando] = useState(false);
-  const refazer = !!atual?.recomendacoes?.length || sugestao !== null;
+  const refazer = !!atual?.recomendacoes?.length || sugestao !== null || semDesc;
   const usarIA = async () => {
     setMelhorando(true);
     try {
       // Refazer: o texto (salvo ou o sugerido) fica, só as recomendações e a frase final mudam.
-      const texto = sugestao?.texto ?? descricao;
+      const texto = semDesc ? "" : sugestao?.texto ?? descricao;
       const r = await melhorar(texto, acoes.map((x) => x.trim()).filter(Boolean), refazer);
       setSugestao(refazer && sugestao?.texto !== undefined ? { ...r, texto: sugestao.texto } : r);
     } catch (e) { toast.error(e instanceof Error ? e.message : "A IA não conseguiu agora. Tente de novo."); }
     finally { setMelhorando(false); }
   };
 
-  const salvar = async (d = descricao, a = acoes, aj = ajustes, rec?: { proximos: string[]; fechamento: string; marca?: string | null }) => {
+  const salvar = async (d = descricao, a = acoes, aj = ajustes, rec?: { proximos: string[]; fechamento: string; marca?: string | null }, sd = semDesc) => {
     const novo = {
       descricao: d,
+      sem_descricao: sd,
       acoes: a.map((x) => x.trim()).filter(Boolean),
       ajustes: aj.filter((x) => x.valor.trim() !== "" && Number.isFinite(numeroDe(x.valor))).map((x) => ({ rede: x.rede, valor: numeroDe(x.valor) })),
     };
     // Há uma linha por cliente no banco: sair do campo sem mudar nada, olhando outro período, apagaria a semana salva.
-    const salvo = { descricao: atual?.descricao ?? "", acoes: atual?.acoes ?? [], ajustes: (atual?.ajustes ?? []).map((x) => ({ rede: x.rede, valor: x.valor })) };
+    const salvo = { descricao: atual?.descricao ?? "", sem_descricao: !!atual?.sem_descricao, acoes: atual?.acoes ?? [], ajustes: (atual?.ajustes ?? []).map((x) => ({ rede: x.rede, valor: x.valor })) };
     if (!rec && JSON.stringify(novo) === JSON.stringify(salvo)) return;
     await onSalvar({ semana: semanaRef, ...novo, recomendacoes: rec ? rec.proximos : atual?.recomendacoes ?? [], fechamento: rec ? rec.fechamento : atual?.fechamento ?? "", marca: rec ? rec.marca ?? null : atual?.marca ?? null });
   };
@@ -87,13 +89,17 @@ export function CamposSemana({ id, semana, semanaRef, ligadas, onSalvar, melhora
             <Wand2 className="mr-1.5 h-4 w-4" />{melhorando ? "Pensando..." : refazer ? "Refazer recomendações com IA" : "Melhorar com IA"}
           </Button>
         </div>
+        <label className="flex items-center gap-2 text-sm text-muted-foreground">
+          <input type="checkbox" checked={semDesc} onChange={(e) => { setSemDesc(e.target.checked); void salvar(descricao, acoes, ajustes, undefined, e.target.checked); }} />
+          Enviar sem o descritivo (só os dados e os próximos passos)
+        </label>
         <div className="relative">
           <Textarea
-            id={`sem-${id}`} rows={4} value={descricao} onChange={(e) => setDescricao(e.target.value)} onBlur={() => salvar()} className="pb-11"
+            id={`sem-${id}`} rows={4} disabled={semDesc} value={descricao} onChange={(e) => setDescricao(e.target.value)} onBlur={() => salvar()} className="pb-11"
             placeholder="Ex.: saldo reposto na terça, campanha voltou a rodar a semana inteira. Considerar 6 conversões no Google."
           />
           {parcial && <p className="absolute inset-x-3 bottom-2 right-12 max-h-10 overflow-hidden rounded bg-background/90 text-sm font-bold text-foreground/50" aria-live="polite">{parcial.length > 120 ? `…${parcial.slice(-120)}` : parcial}</p>}
-          <Microfone className="absolute bottom-2 right-2" onParcial={setParcial} onTexto={(t) => { const novo = descricao.trim() ? `${descricao.trimEnd()}\n${t}` : t; setDescricao(novo); void salvar(novo); }} />
+          {!semDesc && <Microfone className="absolute bottom-2 right-2" onParcial={setParcial} onTexto={(t) => { const novo = descricao.trim() ? `${descricao.trimEnd()}\n${t}` : t; setDescricao(novo); void salvar(novo); }} />}
         </div>
         {sugestao !== null && (
           <SugestaoIA
@@ -173,7 +179,8 @@ export function SemanaDialog({ aberto, onFechar, alvo, contas, semanas, semanaRe
   const [versao, setVersao] = useState(0);
   const lista = alvo.filter((c) => ag === "Todas" || agLabel(c) === ag);
   const faltam = lista.filter((c) => !descricaoValida(semanas[c.id], semanaRef)).length;
-  const preenchidos = lista.filter((c) => descricaoValida(semanas[c.id], semanaRef));
+  // "Melhorar tudo" reescreve o texto: fica de fora quem foi marcado para enviar sem descritivo.
+  const preenchidos = lista.filter((c) => descricaoValida(semanas[c.id], semanaRef) && !semanas[c.id].sem_descricao);
   const nSugs = lista.filter((c) => sugs[c.id] !== undefined).length;
   const limpar = (id: string) => setSugs((m) => { const n = { ...m }; delete n[id]; return n; });
   const melhorarDe = (c: ClienteRel): MelhorarSemana => async (d, a, soRec) => {

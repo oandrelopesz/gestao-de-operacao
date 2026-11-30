@@ -38,13 +38,13 @@ export async function gerarParaCliente(sb: any, clienteId: string, hoje = hojeSP
     sb.from("relatorios_contas").select("id, plataforma, top_criativos").eq("cliente_id", clienteId).eq("ativa", true),
     sb.from("relatorios_templates").select("id, metricas"),
     sb.from("relatorios_template_uso").select("plataforma, template_id").eq("cliente_id", clienteId),
-    sb.from("relatorios_semana").select("semana, descricao, acoes, ajustes").eq("cliente_id", clienteId).maybeSingle(),
+    sb.from("relatorios_semana").select("semana, descricao, sem_descricao, acoes, ajustes").eq("cliente_id", clienteId).maybeSingle(),
   ]);
   if (!cli) return { erro: "cliente não encontrado" };
   if (!contas?.length) return { erro: `${cli.nome}: sem conta ligada.` };
   // últimos 7 dias terminando ontem; comparativo = os 7 dias anteriores (padrão da tela)
   const fim = addDias(hoje, -1), ini = addDias(hoje, -7), compFim = addDias(ini, -1), compIni = addDias(ini, -7);
-  if (!sem || sem.semana !== segundaDe(fim) || !String(sem.descricao ?? "").trim()) return { erro: `${cli.nome}: falta a descrição desta semana.` };
+  if (!sem || sem.semana !== segundaDe(fim) || (!sem.sem_descricao && !String(sem.descricao ?? "").trim())) return { erro: `${cli.nome}: falta a descrição desta semana.` };
   const desde = ini < compIni ? ini : compIni;
   const plataformas = await Promise.all(REDES.flatMap((rede) => {
     const conta = contas.find((c: any) => c.plataforma === rede);
@@ -55,7 +55,7 @@ export async function gerarParaCliente(sb: any, clienteId: string, hoje = hojeSP
   }));
   const base = montarEntrada({
     cliente: { nome: cli.nome }, ini, fim, compIni, compFim, plataformas,
-    semana: { descricao: sem.descricao, acoes: sem.acoes ?? [], ajustes: sem.ajustes ?? [] },
+    semana: { descricao: sem.sem_descricao ? "" : sem.descricao, acoes: sem.acoes ?? [], ajustes: sem.ajustes ?? [] },
   });
   if ("erro" in base) return base;
   // IA: recomendações e frase final adaptadas aos números de hoje, a partir do texto da semana e das ações
@@ -63,7 +63,7 @@ export async function gerarParaCliente(sb: any, clienteId: string, hoje = hojeSP
   try {
     const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/relatorios-ia`, {
       method: "POST", headers: { "Content-Type": "application/json", "x-cron-key": Deno.env.get("CRON_KEY") ?? "" },
-      body: JSON.stringify({ modo: "recomendar", relatorio: gerarRelatorio({ ...base, acoes: [], recomendacoes: undefined, fechamento: undefined }), semana: sem.descricao, pedidos: sem.acoes ?? [] }),
+      body: JSON.stringify({ modo: "recomendar", relatorio: gerarRelatorio({ ...base, acoes: [], recomendacoes: undefined, fechamento: undefined }), semana: sem.sem_descricao ? "" : sem.descricao, pedidos: sem.acoes ?? [] }),
     });
     const j = await r.json();
     if (!r.ok || !j?.ok || !Array.isArray(j.proximos)) throw new Error(j?.erro || `IA ${r.status}`);

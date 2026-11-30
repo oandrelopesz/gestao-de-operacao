@@ -16,7 +16,7 @@ export interface ContaRel { id: string; cliente_id: string | null; plataforma: R
 export interface TemplateRel { id: string; plataforma: Rede; nome: string; metricas: string[] }
 export type UsoRel = Record<string, Partial<Record<Rede, string>>>;
 /** `marca`: marcaNumeros() do relatório na hora em que a IA fez as recomendações (null = sem marca, trata como velha). */
-export interface SemanaRel { semana: string; descricao: string; acoes: string[]; ajustes: { rede: Rede; valor: number }[]; recomendacoes?: string[]; fechamento?: string; marca?: string | null }
+export interface SemanaRel { semana: string; descricao: string; sem_descricao?: boolean; acoes: string[]; ajustes: { rede: Rede; valor: number }[]; recomendacoes?: string[]; fechamento?: string; marca?: string | null }
 export interface GeradoRel { cliente_id: string; texto: string; ini: string; fim: string; plataformas: Rede[]; criado_em: string }
 
 export async function listarClientes(): Promise<ClienteRel[]> {
@@ -73,12 +73,12 @@ export async function aplicarTemplate(templateId: string, plataforma: Rede, marc
 }
 
 export async function listarSemanas(): Promise<Record<string, SemanaRel>> {
-  const { data, error } = await t("relatorios_semana").select("cliente_id, semana, descricao, acoes, ajustes, recomendacoes, fechamento, recomendacoes_marca");
+  const { data, error } = await t("relatorios_semana").select("cliente_id, semana, descricao, sem_descricao, acoes, ajustes, recomendacoes, fechamento, recomendacoes_marca");
   if (error) throw error;
-  return Object.fromEntries((data ?? []).map((r: any) => [r.cliente_id, { semana: r.semana, descricao: r.descricao, acoes: r.acoes, ajustes: r.ajustes, recomendacoes: r.recomendacoes ?? [], fechamento: r.fechamento ?? "", marca: r.recomendacoes_marca ?? null }]));
+  return Object.fromEntries((data ?? []).map((r: any) => [r.cliente_id, { semana: r.semana, descricao: r.descricao, sem_descricao: !!r.sem_descricao, acoes: r.acoes, ajustes: r.ajustes, recomendacoes: r.recomendacoes ?? [], fechamento: r.fechamento ?? "", marca: r.recomendacoes_marca ?? null }]));
 }
 export async function salvarSemana(clienteId: string, s: SemanaRel): Promise<void> {
-  ok(await t("relatorios_semana").upsert({ cliente_id: clienteId, semana: s.semana, descricao: s.descricao, acoes: s.acoes, ajustes: s.ajustes, recomendacoes: s.recomendacoes ?? [], fechamento: s.fechamento ?? "", recomendacoes_marca: s.recomendacoes?.length ? s.marca ?? null : null, atualizado_em: new Date().toISOString() }, { onConflict: "cliente_id" }));
+  ok(await t("relatorios_semana").upsert({ cliente_id: clienteId, semana: s.semana, descricao: s.descricao, sem_descricao: !!s.sem_descricao, acoes: s.acoes, ajustes: s.ajustes, recomendacoes: s.recomendacoes ?? [], fechamento: s.fechamento ?? "", recomendacoes_marca: s.recomendacoes?.length ? s.marca ?? null : null, atualizado_em: new Date().toISOString() }, { onConflict: "cliente_id" }));
 }
 
 export async function listarOcultos(): Promise<{ clientes: Set<string>; agencias: Set<string>; desativados: Set<string> }> {

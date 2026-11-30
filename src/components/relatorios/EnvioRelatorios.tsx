@@ -47,7 +47,7 @@ export function EnvioRelatorios({ clientes, gerados, agencias, agLabel, hexDe }:
     const diaEnvio = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date(t));
     const semana = segundaDe(addDias(diaEnvio, -1)); // o servidor usa a semana de ontem (dia do envio - 1)
     const ids = clientes
-      .filter((c) => (agencia === "Todas" || agLabel(c) === agencia) && comDestino?.has(c.id) && sem[c.id]?.descricao?.trim() && sem[c.id].semana === semana)
+      .filter((c) => (agencia === "Todas" || agLabel(c) === agencia) && comDestino?.has(c.id) && (sem[c.id]?.sem_descricao || sem[c.id]?.descricao?.trim()) && sem[c.id].semana === semana)
       .map((c) => c.id);
     if (!ids.length) { toast.error("Nenhum cliente com destino e descrição da semana neste filtro."); return; }
     try { await agendarEnvio(new Date(t).toISOString(), ids); toast.success(`Agendado: ${ids.length} clientes`); setQuandoAg(""); setAgendando(false); recarregarAg(); }
