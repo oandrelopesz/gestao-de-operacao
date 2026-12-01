@@ -13,6 +13,7 @@ import { useBusca } from "@/lib/useBusca";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { enviarAvulsa, melhorarTextoSolto } from "@/lib/atendimentoApi";
+import { formatarHorario } from "@/components/atendimento/CartaoSugestao";
 import { listarClientes, type ClienteRel } from "@/lib/relatoriosApi";
 
 /** Valor de <input type="datetime-local"> para hoje (+dias) no horário h. */
@@ -35,6 +36,7 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
   const [tipo, setTipo] = useEstadoF5<Tipo>("msg_tipo", "todos");
   const [verOcultos, setVerOcultos] = useState(false);
   const [sel, setSel] = useState<Set<string>>(new Set());
+  const [agendadas, setAgendadas] = useState<Record<string, string[]>>({}); // cliente_id -> horários (ISO) das mensagens ainda por sair
   const [rascunhos, setRascunhos] = useState<Record<string, string>>({});
 
   const [para, setPara] = useState<string[] | null>(null);
@@ -48,9 +50,13 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
 
   const carregar = useCallback(async () => {
     try {
-      const [c, o, d] = await Promise.all([listarClientes(), t("atendimento_ocultos").select("cliente_id"), t("relatorios_envio_destinos").select("cliente_id, jid, nome, tipo")]);
+      const [c, o, d, a] = await Promise.all([listarClientes(), t("atendimento_ocultos").select("cliente_id"), t("relatorios_envio_destinos").select("cliente_id, jid, nome, tipo"), t("atendimento_sugestoes").select("cliente_id, agendada_para").eq("estado", "agendada").not("cliente_id", "is", null).not("agendada_para", "is", null).order("agendada_para")]);
       if (d.error) throw d.error;
       if (o.error) throw o.error;
+      if (a.error) throw a.error;
+      const ag: Record<string, string[]> = {};
+      for (const r of a.data ?? []) (ag[r.cliente_id] ??= []).push(r.agendada_para);
+      setAgendadas(ag);
       setClientes(c); setOcultos(new Set((o.data ?? []).map((r: any) => r.cliente_id)));
       setDestinos(Object.fromEntries((d.data ?? []).map((r: any) => [r.cliente_id, { jid: r.jid, nome: r.nome, tipo: r.tipo }])));
     } catch (e) { toast.error(msg(e, "Não foi possível carregar.")); }
@@ -111,7 +117,7 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
       if (r.agendadas) toast.success(data ? `${r.agendadas} agendada${r.agendadas > 1 ? "s" : ""}${quandoTxt}` : r.agendadas === 1 ? "Enviando…" : `${r.agendadas} enviando, com pausa de 20 a 60 s entre elas`);
       setSel((p) => new Set([...p].filter((i) => !para.includes(i))));
       setRascunhos((p) => Object.fromEntries(Object.entries(p).filter(([i]) => !para.includes(i))));
-      setPara(null); onMudou();
+      setPara(null); onMudou(); void carregar();
     } catch (e) { toast.error(msg(e, "Não foi possível enviar.")); }
     finally { setEnviando(false); }
   };
@@ -148,6 +154,7 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
                   {ocultos.has(c.id) ? <Eye size={14} /> : <EyeOff size={14} />}
                 </Button>
               </div>
+              {agendadas[c.id]?.length ? <Badge className="max-w-full justify-start gap-1 truncate border-amber-500/40 bg-amber-500/15 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300" title={agendadas[c.id].map(formatarHorario).join(" · ")}><CalendarClock size={12} className="shrink-0" /><span className="truncate">Mensagem agendada: {formatarHorario(agendadas[c.id][0])}{agendadas[c.id].length > 1 ? ` (+${agendadas[c.id].length - 1})` : ""}</span></Badge> : null}
               {d ? <Badge variant="secondary" className="max-w-full justify-start truncate">{d.tipo === "grupo" ? "Grupo" : "Contato"}: {d.nome}</Badge> : <Badge variant="outline" className="max-w-full justify-start whitespace-normal text-destructive">Sem destino (ligue na subaba Clientes)</Badge>}
               <Textarea value={rascunho} disabled={!d} rows={3} className="resize-y text-sm" placeholder="Escreva a mensagem..." aria-label={`Mensagem para ${c.nome}`}
                 onChange={(e) => setRascunhos((p) => ({ ...p, [c.id]: e.target.value }))} />
