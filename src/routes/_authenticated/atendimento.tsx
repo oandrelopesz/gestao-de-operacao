@@ -147,18 +147,18 @@ function Atendimento() {
   // IA em massa: 3 por vez, uma chamada por mensagem (mesma trava de número da individual).
   const melhorarEmMassa = async () => {
     if (!paraIA) return;
-    const ids = paraIA; let feitas = 0, falhas = 0;
+    const ids = paraIA; let feitas = 0, falhas = 0, motivo = "";
     setProgressoIA({ feitas: 0, total: ids.length });
     const fila = [...ids];
     const trabalhador = async () => {
       for (let id = fila.shift(); id; id = fila.shift()) {
-        try { await melhorarTexto(id, pedidoIA); } catch { falhas++; }
+        try { await melhorarTexto(id, pedidoIA); } catch (e) { falhas++; motivo ||= msg(e, ""); }
         setProgressoIA({ feitas: ++feitas, total: ids.length });
       }
     };
     await Promise.all([trabalhador(), trabalhador(), trabalhador()]);
     setProgressoIA(null); setParaIA(null); setPedidoIA("");
-    if (falhas) toast.warning(`${ids.length - falhas} melhoradas, ${falhas} falharam (ficaram como estavam)`); else toast.success(`${ids.length} melhoradas. Revise antes de enviar.`);
+    if (falhas) toast.warning(`${ids.length - falhas} melhoradas, ${falhas} falharam (ficaram como estavam)${motivo ? `: ${motivo}` : ""}`); else toast.success(`${ids.length} melhoradas. Revise antes de enviar.`);
     void recarregar();
   };
 
