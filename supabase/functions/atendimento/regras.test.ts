@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   norm, jidDeTelefone, casarCliente, validarSugestoes, validarAlerta, validarResolvido, casarMencoes,
-  duplicado, avisoRodada, avisoAlerta, resumoLote, pausaAleatoria, esperaAte, LINK,
+  duplicado, avisoRodada, avisoAlerta, resumoLote, pausaAleatoria, esperaAte, LINK, chatsDoDia, chatCoberto,
 } from "./regras.ts";
 
 test("norm: minúsculo, espaços colapsados e pontas limpas", () => {
@@ -106,4 +106,30 @@ test("numerosInventados: reformatar não é inventar; criar é", () => {
   assert.deepEqual(numerosInventados("Pagou R$ 1.500,00", "Pagou R$ 1500"), []);
   assert.deepEqual(numerosInventados("12,50 por clique", "R$ 12,5 por clique"), []);
   assert.deepEqual(numerosInventados("Faltam 3 dias", "Faltam 3 dias, 10% de desconto"), ["10"]);
+});
+
+test("chatsDoDia: agendada para hoje, enviando e enviada hoje entram; amanhã, ontem e descartada não", () => {
+  const agora = Date.parse("2026-12-02T08:10:00Z"); // 05:10 em Brasília
+  const l = (cliente: string, estado: string, agendada_para: string | null, enviada_em: string | null = null, jid: string | null = cliente + "@g.us") =>
+    ({ cliente, chat_nome: "Grupo " + cliente, chat_tipo: "grupo", jid, estado, agendada_para, enviada_em });
+  const r = chatsDoDia([
+    l("A", "agendada", "2026-12-02T12:00:00Z"),          // hoje 09:00
+    l("A", "agendada", "2026-12-02T20:00:00Z"),          // mesmo chat: aparece uma vez só
+    l("B", "agendada", "2026-12-03T02:30:00Z"),          // 23:30 de hoje em Brasília
+    l("C", "agendada", "2026-12-03T03:30:00Z"),          // 00:30 de amanhã: fica de fora
+    l("D", "enviando", null),
+    l("E", "enviada", null, "2026-12-02T03:30:00Z"),     // 00:30 de hoje
+    l("F", "enviada", null, "2026-12-02T02:30:00Z"),     // 23:30 de ontem: fica de fora
+    l("G", "descartada", "2026-12-02T12:00:00Z"),
+    l("H", "agendada", "2026-12-02T12:00:00Z", null, null), // sem jid: casa pelo nome do chat
+  ], agora);
+  assert.deepEqual(r.map((x) => x.cliente), ["A", "B", "D", "E", "H"]);
+  assert.deepEqual(r[0], { cliente: "A", chat: "Grupo A", tipo: "grupo", jid: "A@g.us" });
+});
+
+test("chatCoberto: casa pelo jid ou pelo nome do chat (ignora caixa e espaços)", () => {
+  const c = [{ cliente: "A", chat: "Marketing • Ravello", tipo: "grupo", jid: "1@g.us" }];
+  assert.equal(chatCoberto(c, "1@g.us", "outro nome"), true);
+  assert.equal(chatCoberto(c, null, "  marketing  •  RAVELLO "), true);
+  assert.equal(chatCoberto(c, "2@g.us", "Outro"), false);
 });

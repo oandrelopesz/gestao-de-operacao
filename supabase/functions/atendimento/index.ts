@@ -9,7 +9,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.21.0";
 import { acessoLiberado, iguais } from "../_comum/acesso.ts";
 import { evo, instAviso, instBusiness } from "../_comum/evolution.ts";
 import {
-  agenciaDaEtiqueta, avisoAlerta, avisoRodada, casarCliente, casarMencoes, duplicado, esperaAte, jidDeTelefone, norm, pausaAleatoria, resumoLote,
+  agenciaDaEtiqueta, avisoAlerta, avisoRodada, casarCliente, chatCoberto, chatsDoDia, casarMencoes, duplicado, esperaAte, jidDeTelefone, norm, pausaAleatoria, resumoLote,
   numerosInventados, validarAlerta, validarResolvido, validarSugestoes,
 } from "./regras.ts";
 
@@ -37,6 +37,23 @@ const chaveGrokOk = (req: Request) => {
   return k.length >= 32 && !!e && iguais(e, k);
 };
 
+/** Chats que o André já cobriu hoje (agendada para hoje, saindo ou enviada hoje). */
+async function cobertosHoje(sb: any) {
+  const desde = new Date(Date.now() - 36 * 3600e3).toISOString();
+  const { data, error } = await sb.from("atendimento_sugestoes").select("cliente, chat_nome, chat_tipo, jid, estado, agendada_para, enviada_em")
+    .or(`estado.in.(agendada,enviando),and(estado.eq.enviada,enviada_em.gte.${desde})`).order("agendada_para", { ascending: true });
+  if (error) throw new Error(error.message);
+  return chatsDoDia(data ?? [], Date.now());
+}
+
+/** Grok: antes de cada rodada, pega os chats para nem olhar. */
+async function porPular(): Promise<Response> {
+  try {
+    const chats = await cobertosHoje(banco());
+    return json(200, { ok: true, dia: new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }), chats: chats.map(({ jid: _j, ...x }) => x) });
+  } catch (e) { return json(500, { ok: false, erro: (e as Error).message }); }
+}
+
 async function porSugestoes(c: any): Promise<Response> {
   const v = validarSugestoes(c);
   if (!v.ok) return json(400, { ok: false, erro: v.erro });
@@ -50,19 +67,15 @@ async function porSugestoes(c: any): Promise<Response> {
   const grupos = new Map<string, string[]>();
   for (const g of gr.data ?? []) grupos.set(norm(g.nome), [...(grupos.get(norm(g.nome)) ?? []), g.jid]);
   const contatos = new Map<string, string>((ct.data ?? []).map((x: any) => [x.chat_nome, x.jid]));
-  const semDestino: string[] = [], faltaTelefone: string[] = [];
+  const cobertos = await cobertosHoje(sb).catch(() => []); // trava caso o Grok não consulte o "pular"
+  const semDestino: string[] = [], faltaTelefone: string[] = [], puladas: string[] = [];
   const linhas: any[] = [];
   for (const it of itens) {
-    let jid: string | null = null;
-    if (it.tipo === "grupo") {
-      const achados = grupos.get(norm(it.chat)) ?? [];
-      jid = achados.length === 1 ? achados[0] : null;
-      if (!jid) semDestino.push(it.chat);
-    } else {
-      jid = jidDeTelefone(it.telefone) ?? contatos.get(norm(it.chat)) ?? null;
-      if (!jid) faltaTelefone.push(it.chat);
-      else if (it.telefone) await sb.from("atendimento_contatos").upsert({ chat_nome: norm(it.chat), jid, atualizado_em: new Date().toISOString() });
-    }
+    const achados = it.tipo === "grupo" ? grupos.get(norm(it.chat)) ?? [] : [];
+    const jid = it.tipo === "grupo" ? (achados.length === 1 ? achados[0] : null) : jidDeTelefone(it.telefone) ?? contatos.get(norm(it.chat)) ?? null;
+    if (chatCoberto(cobertos, jid, it.chat)) { puladas.push(it.chat); continue; }
+    if (!jid) (it.tipo === "grupo" ? semDestino : faltaTelefone).push(it.chat);
+    else if (it.tipo !== "grupo" && it.telefone) await sb.from("atendimento_contatos").upsert({ chat_nome: norm(it.chat), jid, atualizado_em: new Date().toISOString() });
     const cli = casarCliente(it.cliente, cl.data ?? []);
     linhas.push({
       rodada: `${rodada}-${new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" })}`,
@@ -78,10 +91,11 @@ async function porSugestoes(c: any): Promise<Response> {
       .eq("estado", "pendente").ilike("cliente", l.cliente.replace(/[%_]/g, "\\$&")).ilike("chat_nome", l.chat_nome.replace(/[%_]/g, "\\$&")).select("id");
     substituidas += data?.length ?? 0;
   }
+  if (!linhas.length) return json(200, { ok: true, gravadas: 0, substituidas, puladas, sem_destino: semDestino, falta_telefone: faltaTelefone, aviso: "sem aviso (nada novo)" });
   const { error } = await sb.from("atendimento_sugestoes").insert(linhas);
   if (error) return json(500, { ok: false, erro: `Não consegui gravar: ${error.message}` });
   const aviso = await avisar(avisoRodada(rodada, linhas.length));
-  return json(200, { ok: true, gravadas: linhas.length, substituidas, sem_destino: semDestino, falta_telefone: faltaTelefone, aviso });
+  return json(200, { ok: true, gravadas: linhas.length, substituidas, puladas, sem_destino: semDestino, falta_telefone: faltaTelefone, aviso });
 }
 
 async function porAlerta(c: any): Promise<Response> {
@@ -342,8 +356,9 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json(405, { ok: false, erro: "Use POST." });
   const corpo = await req.json().catch(() => ({}));
   const acao = corpo?.acao;
-  if (acao === "sugestoes" || acao === "alerta" || acao === "resolvido") {
+  if (acao === "sugestoes" || acao === "alerta" || acao === "resolvido" || acao === "pular") {
     if (!chaveGrokOk(req)) return json(401, { ok: false, erro: "Chave inválida." });
+    if (acao === "pular") return await porPular();
     return acao === "sugestoes" ? await porSugestoes(corpo) : acao === "alerta" ? await porAlerta(corpo) : await porResolvido(corpo);
   }
   if (!(await acessoLiberado(req))) return json(401, { ok: false, erro: "Acesso negado." });

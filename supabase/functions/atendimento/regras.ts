@@ -117,6 +117,27 @@ export function avisoAlerta(a: { tipo: TipoAlerta; cliente: string; ultima_msg_e
 export const resumoLote = (ok: number, falhou: number) =>
   `✅ ${ok} ${ok === 1 ? "enviada" : "enviadas"}${falhou ? ` · ⚠ ${falhou} ${falhou === 1 ? "falhou" : "falharam"}` : ""}\n${LINK}`;
 
+/** Chats que o André já cobriu no dia (Brasília): mensagem agendada para hoje, saindo agora ou enviada hoje. O Grok pula esses chats. */
+export interface ChatDoDia { cliente: string; chat: string; tipo: string; jid: string | null }
+const diaSP = (ms: number) => new Date(ms).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+export function chatsDoDia(
+  linhas: { cliente: string; chat_nome: string; chat_tipo: string; jid: string | null; estado: string; agendada_para: string | null; enviada_em: string | null }[],
+  agoraMs: number,
+): ChatDoDia[] {
+  const hoje = diaSP(agoraMs), vistos = new Set<string>(), r: ChatDoDia[] = [];
+  for (const l of linhas) {
+    const vale = l.estado === "enviando" || (l.estado === "agendada" && (!l.agendada_para || diaSP(Date.parse(l.agendada_para)) <= hoje))
+      || (l.estado === "enviada" && !!l.enviada_em && diaSP(Date.parse(l.enviada_em)) === hoje);
+    const chave = l.jid || norm(l.chat_nome);
+    if (!vale || vistos.has(chave)) continue;
+    vistos.add(chave);
+    r.push({ cliente: l.cliente, chat: l.chat_nome, tipo: l.chat_tipo, jid: l.jid });
+  }
+  return r;
+}
+export const chatCoberto = (cobertos: ChatDoDia[], jid: string | null, chat: string) =>
+  cobertos.some((c) => (!!jid && c.jid === jid) || norm(c.chat) === norm(chat));
+
 export const pausaAleatoria = (rand: () => number = Math.random) => 20_000 + Math.floor(rand() * 40_001);
 export const esperaAte = (proximoEm: string | null, agoraMs: number) => (proximoEm ? Math.max(0, Date.parse(proximoEm) - agoraMs) : 0);
 
