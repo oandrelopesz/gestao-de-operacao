@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { CalendarClock, CheckSquare, Headset, Loader2, Sparkles, Search, Send, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -50,9 +50,13 @@ function Atendimento() {
   const [pedidoIA, setPedidoIA] = useState("");
   const [progressoIA, setProgressoIA] = useState<{ feitas: number; total: number } | null>(null);
 
+  // Só a recarga mais recente vale: uma antiga que chega depois (intervalo, voltar à aba) traria de volta o que acabou de ser descartado.
+  const ultimaRecarga = useRef(0);
   const recarregar = useCallback(async () => {
+    const minha = ++ultimaRecarga.current;
     try {
       const [s, a, g] = await Promise.all([listarSugestoes(), listarAlertas(), listarGrupos()]);
+      if (minha !== ultimaRecarga.current) return;
       setSugestoes(s); setAlertas(a); setGrupos(g); setErro(null);
     } catch (e) { setErro(msg(e, "Não foi possível carregar.")); }
     finally { setCarregando(false); }

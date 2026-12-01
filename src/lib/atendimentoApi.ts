@@ -42,7 +42,11 @@ export async function listarGrupos(): Promise<{ jid: string; nome: string }[]> {
 const agora = () => new Date().toISOString();
 export async function salvarTexto(id: string, texto: string) { ok(await t("atendimento_sugestoes").update({ texto, atualizado_em: agora() }).eq("id", id).in("estado", ["pendente", "falhou"])); }
 export async function escolherDestino(id: string, jid: string, nome: string) { ok(await t("atendimento_sugestoes").update({ jid, chat_nome: nome, atualizado_em: agora() }).eq("id", id).in("estado", ["pendente", "falhou"])); }
-export async function descartar(ids: string[]) { ok(await t("atendimento_sugestoes").update({ estado: "descartada", atualizado_em: agora() }).in("id", ids).in("estado", ["pendente", "falhou"])); }
+export async function descartar(ids: string[]) {
+  const { data, error } = await t("atendimento_sugestoes").update({ estado: "descartada", atualizado_em: agora() }).in("id", ids).in("estado", ["pendente", "falhou"]).select("id");
+  if (error) throw new Error(error.message);
+  if ((data?.length ?? 0) < ids.length) throw new Error("Alguma já tinha sido enviada ou agendada e não foi descartada.");
+}
 export async function resolverAlerta(id: string) { ok(await t("atendimento_alertas").update({ estado: "resolvido", resolvido_por: "André", resolvido_em: agora() }).eq("id", id)); }
 export async function salvarSugestaoAlerta(id: string, sugestao: string) { ok(await t("atendimento_alertas").update({ sugestao }).eq("id", id)); }
 /** Aprova a resposta do alerta: entra na fila de envio e o alerta fecha. */
