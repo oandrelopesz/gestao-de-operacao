@@ -31,7 +31,7 @@ for (const [nome, tela] of [["desktop", { width: 1440, height: 900 }], ["celular
 
   // 1) cartão: Agendar
   await caixas.nth(0).fill("Teste agendar um");
-  const cartao = p.locator("div.rounded-lg.border.bg-card").filter({ has: caixas.nth(0) });
+  const cartao = p.locator("div.rounded-lg.border.bg-card:has(textarea:not([disabled]))").first();
   await cartao.getByRole("button", { name: "Agendar" }).click();
   const dlg = p.getByRole("dialog");
   await dlg.waitFor();
