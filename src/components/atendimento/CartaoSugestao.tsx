@@ -79,7 +79,9 @@ export function CartaoSugestao({ s, agencia, hexAgencia, grupos, selecionada, on
       if (texto !== ultimoSalvo.current) await gravar(texto);
       const novo = await melhorarTexto(s.id, pedido);
       ultimoSalvo.current = novo;
+      const igual = novo.trim() === texto.trim();
       setTexto(novo); setPedido(""); setPopAberto(false);
+      if (igual) toast.info("A IA não achou o que mudar neste texto."); else toast.success("Texto melhorado. Use Desfazer se não gostar.");
       onMudou();
     } catch (e) { toast.error(msg(e)); }
     finally { setOcupado(false); }

@@ -29,7 +29,7 @@ function CartaoAlerta({ a, onMudou }: { a: Alerta; onMudou: () => void }) {
   };
   const melhorar = async () => {
     setOcupado("ia");
-    try { const novo = await melhorarTextoSolto(texto); setTexto(novo); await salvarSugestaoAlerta(a.id, novo); } catch (e) { toast.error(msg(e)); } finally { setOcupado(""); }
+    try { const novo = await melhorarTextoSolto(texto); setTexto(novo); await salvarSugestaoAlerta(a.id, novo); avisoIA(texto, novo); } catch (e) { toast.error(msg(e)); } finally { setOcupado(""); }
   };
   const enviar = async () => {
     setOcupado("enviar");
@@ -65,6 +65,7 @@ function CartaoAlerta({ a, onMudou }: { a: Alerta; onMudou: () => void }) {
   );
 }
 
+const avisoIA = (antes: string, depois: string) => (depois.trim() === antes.trim() ? toast.info("A IA não achou o que mudar neste texto.") : toast.success("Texto melhorado. Revise antes de enviar."));
 export function AlertasLista({ alertas, onMudou }: { alertas: Alerta[]; onMudou: () => void }) {
   const [tipo, setTipo] = useState<Alerta["tipo"] | "todos">("todos");
   const doTipo = (a: Alerta) => tipo === "todos" || a.tipo === tipo;

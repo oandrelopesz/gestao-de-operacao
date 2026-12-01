@@ -8,10 +8,9 @@ import Anthropic from "npm:@anthropic-ai/sdk@0.133.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.21.0";
 import { acessoLiberado, iguais } from "../_comum/acesso.ts";
 import { evo, instAviso, instBusiness } from "../_comum/evolution.ts";
-import { numerosNovos } from "../relatorios-ia/travar.ts";
 import {
   agenciaDaEtiqueta, avisoAlerta, avisoRodada, casarCliente, casarMencoes, duplicado, esperaAte, jidDeTelefone, norm, pausaAleatoria, resumoLote,
-  validarAlerta, validarResolvido, validarSugestoes,
+  numerosInventados, validarAlerta, validarResolvido, validarSugestoes,
 } from "./regras.ts";
 
 const cors = {
@@ -214,7 +213,7 @@ async function avulsa(c: any): Promise<Response> {
 const SISTEMA_MELHORAR = `Você reescreve uma mensagem de WhatsApp que o André, gestor de tráfego pago, vai mandar a um cliente.
 Regras:
 - Português do Brasil, tom humano, próximo e profissional, como mensagem de WhatsApp: frases curtas, sem texto de e-mail.
-- Corrija ortografia, pontuação e clareza. Não invente fatos, promessas, prazos, valores ou números.
+- MELHORE a mensagem de verdade: corrija ortografia e pontuação, troque frases truncadas, repetidas ou confusas por frases claras e naturais, e tire rodeios. Sempre devolva uma versão com redação melhor que a original, mesmo que seja pequena. Não invente fatos, promessas, prazos, valores ou números.
 - Mantenha todos os números e valores exatamente como estão. Nunca acrescente número que não esteja no texto ou no pedido.
 - Mantenha menções (@Nome), emojis e quebras de linha que já existam. Não acrescente saudação ou despedida que não esteja no texto.
 - Se vier um PEDIDO do André, aplique-o ao texto.
@@ -233,11 +232,12 @@ async function melhorar(c: any): Promise<Response> {
   const material = pedido ? `MENSAGEM:\n${s.texto}\n\nPEDIDO DO ANDRÉ:\n${pedido}` : s.texto;
   try {
     const r: any = await new Anthropic({ maxRetries: 1, timeout: 60_000 }).messages.create({
-      model: Deno.env.get("CLAUDE_MODELO") || "claude-sonnet-5-5", max_tokens: 1200, system: SISTEMA_MELHORAR, messages: [{ role: "user", content: material }],
+      model: Deno.env.get("CLAUDE_MODELO") || "claude-sonnet-5-5", max_tokens: 2500, system: SISTEMA_MELHORAR, messages: [{ role: "user", content: material }],
     });
+    if (r.stop_reason === "max_tokens") return json(502, { ok: false, erro: "A mensagem é longa demais para a IA reescrever de uma vez. Divida em partes." });
     const novo = (r.content ?? []).filter((b: any) => b.type === "text").map((b: any) => b.text).join("").trim();
     if (!novo) return json(502, { ok: false, erro: "A IA devolveu um texto vazio." });
-    const sobra = numerosNovos(material, [novo]);
+    const sobra = numerosInventados(material, novo);
     if (sobra.length) return json(422, { ok: false, erro: `A IA acrescentou número que não estava no texto (${sobra.join(", ")}). Descartado.` });
     if (solto) return json(200, { ok: true, texto: novo });
     // texto_antes_ia guarda a versão anterior só na primeira melhora, para o Desfazer voltar ao texto do André.

@@ -99,3 +99,11 @@ test("pausaAleatoria fica entre 20 e 60 s; esperaAte nunca é negativa", () => {
   assert.equal(esperaAte("2026-12-01T12:00:10Z", Date.parse("2026-12-01T12:00:00Z")), 10_000);
   assert.equal(esperaAte("2026-12-01T11:00:00Z", Date.parse("2026-12-01T12:00:00Z")), 0);
 });
+
+import { numerosInventados } from "./regras.ts";
+test("numerosInventados: reformatar não é inventar; criar é", () => {
+  assert.deepEqual(numerosInventados("Saldo R$ 1500 e 5 dias, dia 05/12", "R$ 1.500 em 5 dias, dia 5/12"), []);
+  assert.deepEqual(numerosInventados("Pagou R$ 1.500,00", "Pagou R$ 1500"), []);
+  assert.deepEqual(numerosInventados("12,50 por clique", "R$ 12,5 por clique"), []);
+  assert.deepEqual(numerosInventados("Faltam 3 dias", "Faltam 3 dias, 10% de desconto"), ["10"]);
+});

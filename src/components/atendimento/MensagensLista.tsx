@@ -76,7 +76,7 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
   const melhorar = async () => {
     if (!texto.trim()) { toast.error("Escreva a mensagem primeiro."); return; }
     setMelhorando(true);
-    try { const novo = await melhorarTextoSolto(texto, pedidoIA); setAntesIA(texto); setTexto(novo); setPedidoIA(""); }
+    try { const novo = await melhorarTextoSolto(texto, pedidoIA); setAntesIA(texto); setTexto(novo); setPedidoIA(""); if (novo.trim() === texto.trim()) toast.info("A IA não achou o que mudar neste texto."); else toast.success("Texto melhorado. Use Desfazer se não gostar."); }
     catch (e) { toast.error(msg(e, "Não foi possível melhorar com a IA.")); }
     finally { setMelhorando(false); }
   };

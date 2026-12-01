@@ -119,3 +119,20 @@ export const resumoLote = (ok: number, falhou: number) =>
 
 export const pausaAleatoria = (rand: () => number = Math.random) => 20_000 + Math.floor(rand() * 40_001);
 export const esperaAte = (proximoEm: string | null, agoraMs: number) => (proximoEm ? Math.max(0, Date.parse(proximoEm) - agoraMs) : 0);
+
+/** Números normalizados para comparar: "1.500,00", "1500" e "1500.0" viram o mesmo; "05" vira "5". */
+export function numerosDoTexto(s: string): string[] {
+  return (s.match(/\d+(?:[.,]\d+)*/g) ?? []).map((n) => {
+    let v = n;
+    if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(v)) v = v.replace(/\./g, "").replace(",", "."); // 1.500,00
+    else if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(v)) v = v.replace(/,/g, ""); // 1,500.00
+    else v = v.replace(",", ".");
+    if (v.includes(".")) v = v.replace(/0+$/, "").replace(/\.$/, "");
+    return v.replace(/^0+(?=\d)/, "");
+  });
+}
+/** Números da saída que não existem no material (a IA não pode inventar número; reformatar pode). */
+export function numerosInventados(material: string, saida: string): string[] {
+  const orig = new Set(numerosDoTexto(material));
+  return numerosDoTexto(saida).filter((n) => !orig.has(n));
+}
