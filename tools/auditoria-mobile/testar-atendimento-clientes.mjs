@@ -18,13 +18,13 @@ for (const [nome, tela] of [["desktop", { width: 1440, height: 900 }], ["celular
   await abrirEstavel(p, SITE + "/atendimento");
   await p.getByRole("heading", { name: "Atendimento" }).waitFor({ timeout: 30_000 });
   await p.getByRole("button", { name: /^Clientes/ }).click();
-  await p.getByText("Sem grupo ·").waitFor({ timeout: 15_000 });
+  await p.getByText("Sem destino ·").waitFor({ timeout: 15_000 });
   await p.waitForTimeout(1500);
-  ok(await p.getByRole("button", { name: /^Ligar grupo|^Trocar/ }).count() > 0, `${nome}: botões de ligar grupo`);
+  ok(await p.getByRole("button", { name: /^Ligar grupo ou contato|^Trocar/ }).count() > 0, `${nome}: botões de ligar grupo`);
   ok(await p.getByLabel("Ocultar").count() > 0, `${nome}: botão ocultar`);
   ok(await p.evaluate(() => document.documentElement.scrollWidth) <= tela.width, `${nome}: sem rolagem lateral`);
   await p.screenshot({ path: `${SAIDA}/${nome}-lista.png`, fullPage: true });
-  await p.getByRole("button", { name: /^Ligar grupo|^Trocar/ }).first().click();
+  await p.getByRole("button", { name: /^Ligar grupo ou contato|^Trocar/ }).first().click();
   await p.getByPlaceholder("Ou um contato: (61) 99999-9999").waitFor({ timeout: 5000 });
   await p.screenshot({ path: `${SAIDA}/${nome}-escolher.png` });
   await p.getByRole("button", { name: /Ocultos ·/ }).click();

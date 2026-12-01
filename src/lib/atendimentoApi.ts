@@ -8,7 +8,7 @@ const ok = ({ error }: { error: { message: string } | null }) => { if (error) th
 
 export type EstadoSug = "pendente" | "agendada" | "enviando" | "enviada" | "descartada" | "falhou" | "substituida";
 export interface Sugestao {
-  id: string; rodada: string; cliente: string; agencia: string; etiqueta: "effect" | "pessoal" | "spike" | "alt";
+  id: string; rodada: string; cliente: string; cliente_id?: string | null; agencia: string; etiqueta: "effect" | "pessoal" | "spike" | "alt";
   chat_nome: string; chat_tipo: "grupo" | "privado"; telefone: string | null; jid: string | null;
   texto: string; texto_original: string; texto_antes_ia: string | null; motivo: string; estado: EstadoSug;
   erro: string | null; aviso_mencao: string | null; agendada_para: string | null; lote: string | null; enviada_em: string | null; criado_em: string;

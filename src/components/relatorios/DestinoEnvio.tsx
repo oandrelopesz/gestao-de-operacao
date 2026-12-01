@@ -59,7 +59,7 @@ export function DestinoEnvio({ valor, onMudar }: { valor: Destino | null; onMuda
             <button type="button" className="flex h-12 min-w-0 flex-1 items-center gap-2 rounded-md border border-input bg-background px-3 text-left text-sm hover:bg-muted/50">
               {valor ? (
                 <span className="min-w-0 flex-1"><span className="block truncate font-medium">{valor.nome}</span><span className="block text-xs text-muted-foreground">{valor.tipo === "grupo" ? "Grupo" : "Contato"}</span></span>
-              ) : <span className="flex-1 text-muted-foreground">Escolher grupo…</span>}
+              ) : <span className="flex-1 text-muted-foreground">Escolher grupo ou contato…</span>}
               <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground" />
             </button>
           </PopoverTrigger>
@@ -89,7 +89,7 @@ export function DestinoEnvio({ valor, onMudar }: { valor: Destino | null; onMuda
         </Button>
       </div>
       <div className="flex gap-2">
-        <Input placeholder="Ou um contato: (61) 99999-9999" aria-label="Número do contato" inputMode="tel" value={numero} onChange={(e) => setNumero(e.target.value)} />
+        <Input placeholder="Ou um contato: (61) 99999-9999" aria-label="Número do contato" inputMode="tel" value={numero} onChange={(e) => setNumero(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && contato) { e.preventDefault(); onMudar(contato); setNumero(""); } }} />
         <Button type="button" variant="outline" disabled={!contato} onClick={() => { if (contato) { onMudar(contato); setNumero(""); } }}>Usar</Button>
       </div>
     </div>

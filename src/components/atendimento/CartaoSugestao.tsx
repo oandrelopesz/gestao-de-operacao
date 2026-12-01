@@ -7,6 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { agenciaBadgeStyle } from "@/lib/agencias";
+import { jidDeContato } from "@/components/relatorios/DestinoEnvio";
+import { destinoDoCliente, type DestinoEnvio as Destino } from "@/lib/relatoriosApi";
 import { cn } from "@/lib/utils";
 import { cancelarAgendadas, descartar, desfazerIA, escolherDestino, melhorarTexto, salvarTexto, type Sugestao } from "@/lib/atendimentoApi";
 
@@ -34,6 +36,8 @@ export function CartaoSugestao({ s, agencia, hexAgencia, grupos, selecionada, on
   const [pedido, setPedido] = useState("");
   const [popAberto, setPopAberto] = useState(false);
   const [buscaGrupo, setBuscaGrupo] = useState("");
+  const [numero, setNumero] = useState("");
+  const [ligado, setLigado] = useState<Destino | null>(null);
   const ultimoSalvo = useRef(s.texto);
   const area = useRef<HTMLTextAreaElement>(null);
 
@@ -89,6 +93,16 @@ export function CartaoSugestao({ s, agencia, hexAgencia, grupos, selecionada, on
   const cancelar = async () => { try { await cancelarAgendadas([s.id]); onMudou(); } catch (e) { toast.error(msg(e)); } };
   const escolher = async (jid: string, nome: string) => { try { await escolherDestino(s.id, jid, nome); setBuscaGrupo(""); onMudou(); } catch (e) { toast.error(msg(e)); } };
 
+  // Destino já ligado ao cliente na subaba Clientes (grupo ou contato): um clique resolve.
+  useEffect(() => {
+    if (s.jid || !s.cliente_id || !editavel) return;
+    let vivo = true;
+    destinoDoCliente(s.cliente_id).then((d) => { if (vivo) setLigado(d); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [s.jid, s.cliente_id, editavel]);
+  const contato = jidDeContato(numero);
+  const privado = s.chat_tipo === "privado";
+
   const candidatos = buscaGrupo.trim() ? grupos.filter((g) => g.nome.toLowerCase().includes(buscaGrupo.trim().toLowerCase())).slice(0, 8) : [];
   const Icone = s.chat_tipo === "grupo" ? Users : User;
 
@@ -112,8 +126,13 @@ export function CartaoSugestao({ s, agencia, hexAgencia, grupos, selecionada, on
 
       {!s.jid && editavel && (
         <div className="space-y-1.5 rounded-md border border-destructive/40 bg-destructive/10 p-2">
-          <p className="text-xs font-medium text-destructive">Chat não encontrado. Escolha o grupo:</p>
-          <Input value={buscaGrupo} onChange={(e) => setBuscaGrupo(e.target.value)} placeholder="Buscar grupo pelo nome..." className="h-8 text-sm" aria-label="Buscar grupo" />
+          <p className="text-xs font-medium text-destructive">{privado ? "Contato não encontrado. Informe o número ou use o destino do cliente:" : "Chat não encontrado. Escolha o grupo:"}</p>
+          {ligado && <Button type="button" size="sm" variant="outline" className="h-8 max-w-full" onClick={() => void escolher(ligado.jid, ligado.nome)}><span className="truncate">Usar {ligado.tipo === "grupo" ? "grupo" : "contato"} do cliente: {ligado.nome}</span></Button>}
+          <div className="flex gap-2">
+            <Input value={numero} onChange={(e) => setNumero(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && contato) void escolher(contato.jid, s.chat_nome); }} placeholder="Número do contato: (61) 99999-9999" inputMode="tel" className="h-8 text-sm" aria-label="Número do contato" />
+            <Button type="button" size="sm" variant="outline" className="h-8" disabled={!contato} onClick={() => contato && void escolher(contato.jid, s.chat_nome)}>Usar</Button>
+          </div>
+          {!privado && <Input value={buscaGrupo} onChange={(e) => setBuscaGrupo(e.target.value)} placeholder="Ou buscar grupo pelo nome..." className="h-8 text-sm" aria-label="Buscar grupo" />}
           {candidatos.length > 0 && (
             <ul className="max-h-48 overflow-y-auto rounded-md border bg-popover text-sm">
               {candidatos.map((g) => (
@@ -121,7 +140,7 @@ export function CartaoSugestao({ s, agencia, hexAgencia, grupos, selecionada, on
               ))}
             </ul>
           )}
-          {buscaGrupo.trim() && candidatos.length === 0 && <p className="text-xs text-muted-foreground">Nenhum grupo com esse nome.</p>}
+          {!privado && buscaGrupo.trim() && candidatos.length === 0 && <p className="text-xs text-muted-foreground">Nenhum grupo com esse nome.</p>}
         </div>
       )}
 

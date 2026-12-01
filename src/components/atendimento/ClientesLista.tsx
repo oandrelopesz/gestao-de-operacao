@@ -77,7 +77,7 @@ export function ClientesLista({ onMudou }: { onMudou: () => void }) {
           <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
           <Input placeholder="Buscar cliente..." className="h-9 pl-8 text-sm" value={busca} onChange={(e) => setBusca(e.target.value)} />
         </div>
-        {([["todos", "Visíveis"], ["sem", `Sem grupo · ${nSem}`], ["ocultos", `Ocultos · ${ocultos.size}`]] as const).map(([id, nome]) => (
+        {([["todos", "Visíveis"], ["sem", `Sem destino · ${nSem}`], ["ocultos", `Ocultos · ${ocultos.size}`]] as const).map(([id, nome]) => (
           <button key={id} type="button" className={chip(filtro === id)} onClick={() => setFiltro(id)}>{nome}</button>
         ))}
       </div>
@@ -92,8 +92,8 @@ export function ClientesLista({ onMudou }: { onMudou: () => void }) {
               <div className="flex flex-wrap items-center gap-2">
                 <span className="min-w-0 basis-full truncate text-sm font-medium sm:basis-0 sm:flex-1">{c.nome}</span>
                 <span className="text-xs text-muted-foreground">{agLabel(c)}</span>
-                {d ? <Badge variant="secondary" className="max-w-[220px] truncate">{d.tipo === "grupo" ? "Grupo" : "Contato"}: {d.nome}</Badge> : <Badge variant="outline" className="text-destructive">Sem grupo</Badge>}
-                <Button size="sm" variant="outline" className="h-8" onClick={() => setAberto(aberto === c.id ? null : c.id)}>{d ? "Trocar" : "Ligar grupo"}</Button>
+                {d ? <Badge variant="secondary" className="max-w-[220px] truncate">{d.tipo === "grupo" ? "Grupo" : "Contato"}: {d.nome}</Badge> : <Badge variant="outline" className="text-destructive">Sem destino</Badge>}
+                <Button size="sm" variant="outline" className="h-8" onClick={() => setAberto(aberto === c.id ? null : c.id)}>{d ? "Trocar" : "Ligar grupo ou contato"}</Button>
                 <Button size="icon" variant="ghost" className="h-8 w-8" title={ocultos.has(c.id) ? "Reexibir" : "Ocultar"} aria-label={ocultos.has(c.id) ? "Reexibir" : "Ocultar"} onClick={() => void ocultar(c, !ocultos.has(c.id))}>
                   {ocultos.has(c.id) ? <Eye size={15} /> : <EyeOff size={15} />}
                 </Button>
