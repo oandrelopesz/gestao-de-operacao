@@ -6,7 +6,7 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useBusca } from "@/lib/useBusca";
-import { atualizarGruposEnvio, gruposAtualizadosEm, listarGruposEnvio, type DestinoEnvio as Destino, type GrupoEnvio } from "@/lib/relatoriosApi";
+import { listarGruposEnvio, sincronizarGrupos, type DestinoEnvio as Destino, type GrupoEnvio } from "@/lib/relatoriosApi";
 
 /** Número com DDD (aceita máscara) -> id do WhatsApp. 10 ou 11 dígitos ganham o 55 do Brasil. */
 export function jidDeContato(texto: string): Destino | null {
@@ -22,33 +22,11 @@ export function DestinoEnvio({ valor, onMudar }: { valor: Destino | null; onMuda
   const [aberto, setAberto] = useState(false);
   const [busca, setBusca] = useState("");
   const [numero, setNumero] = useState("");
-  const [atualizando, setAtualizando] = useState(false);
-  const timer = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
 
   const carregar = () => listarGruposEnvio().then(setGrupos).catch(() => toast.error("Não foi possível carregar os grupos."));
-  useEffect(() => { void carregar(); return () => clearInterval(timer.current); }, []);
+  useEffect(() => { void carregar(); }, []);
 
   const resultado = useBusca(grupos, busca, (g) => [g.nome]);
-
-  const atualizar = async () => {
-    setAtualizando(true);
-    try {
-      const antes = await gruposAtualizadosEm();
-      await atualizarGruposEnvio();
-      toast.info("Atualizando os grupos. Leva uns 2 minutos.");
-      let voltas = 0;
-      timer.current = setInterval(async () => {
-        voltas++;
-        const agora = await gruposAtualizadosEm().catch(() => antes);
-        if (agora !== antes || voltas >= 15) {
-          clearInterval(timer.current); setAtualizando(false); await carregar();
-          if (agora !== antes) toast.success("Grupos atualizados."); else toast.error("A atualização demorou demais. Tente de novo.");
-        }
-      }, 15000);
-    } catch (e) {
-      setAtualizando(false); toast.error(e instanceof Error ? e.message : "Não foi possível atualizar.");
-    }
-  };
 
   const contato = jidDeContato(numero);
   return (
@@ -84,14 +62,36 @@ export function DestinoEnvio({ valor, onMudar }: { valor: Destino | null; onMuda
             </Command>
           </PopoverContent>
         </Popover>
-        <Button type="button" variant="outline" size="icon" className="h-12 w-12 shrink-0" onClick={() => void atualizar()} disabled={atualizando} title="Atualizar a lista de grupos" aria-label="Atualizar grupos">
-          {atualizando ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-        </Button>
+        <BotaoSincronizarGrupos compacto onPronto={() => void carregar()} />
       </div>
       <div className="flex gap-2">
         <Input placeholder="Ou um contato: (61) 99999-9999" aria-label="Número do contato" inputMode="tel" value={numero} onChange={(e) => setNumero(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && contato) { e.preventDefault(); onMudar(contato); setNumero(""); } }} />
         <Button type="button" variant="outline" disabled={!contato} onClick={() => { if (contato) { onMudar(contato); setNumero(""); } }}>Usar</Button>
       </div>
     </div>
+  );
+}
+
+/** Relê os grupos do WhatsApp (número Business) e avisa quando acabou. `compacto` = só o ícone. */
+export function BotaoSincronizarGrupos({ onPronto, compacto }: { onPronto?: () => void; compacto?: boolean }) {
+  const [rodando, setRodando] = useState(false);
+  const vivo = useRef(true);
+  useEffect(() => () => { vivo.current = false; }, []);
+  const sincronizar = async () => {
+    setRodando(true);
+    const aviso = toast.loading("Sincronizando os grupos do WhatsApp…");
+    try {
+      await sincronizarGrupos();
+      toast.success("Grupos sincronizados.", { id: aviso });
+      onPronto?.();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Não foi possível sincronizar os grupos.", { id: aviso });
+    } finally { if (vivo.current) setRodando(false); }
+  };
+  const icone = rodando ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />;
+  return compacto ? (
+    <Button type="button" variant="outline" size="icon" className="h-12 w-12 shrink-0" onClick={() => void sincronizar()} disabled={rodando} title="Sincronizar grupos do WhatsApp" aria-label="Sincronizar grupos">{icone}</Button>
+  ) : (
+    <Button type="button" variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => void sincronizar()} disabled={rodando}>{icone}{rodando ? "Sincronizando…" : "Sincronizar grupos"}</Button>
   );
 }

@@ -11,6 +11,7 @@ import { CartaoSugestao } from "@/components/atendimento/CartaoSugestao";
 import { AlertasLista } from "@/components/atendimento/AlertasLista";
 import { ClientesLista } from "@/components/atendimento/ClientesLista";
 import { MensagensLista } from "@/components/atendimento/MensagensLista";
+import { BotaoSincronizarGrupos } from "@/components/relatorios/DestinoEnvio";
 import { useAgencias } from "@/lib/agencias";
 import { useEstadoF5 } from "@/lib/estadoF5";
 import { useBusca } from "@/lib/useBusca";
@@ -181,12 +182,13 @@ function Atendimento() {
 
   return (
     <div className={cn("space-y-5", selecaoAtiva && "pb-28 md:pb-20")}>
-      <div className="flex items-start gap-3">
+      <div className="flex flex-wrap items-start gap-3">
         <span className="mt-0.5 hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary sm:flex"><Headset size={20} /></span>
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Atendimento</h1>
           <p className="text-sm text-muted-foreground">Mensagens sugeridas pelo Grok e alertas dos grupos de clientes</p>
         </div>
+        <div className="ml-auto"><BotaoSincronizarGrupos onPronto={() => void recarregar()} /></div>
       </div>
 
       {erro && <p className="rounded-lg border border-destructive/40 p-3 text-sm text-destructive">{erro}</p>}

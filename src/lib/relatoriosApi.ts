@@ -313,6 +313,17 @@ export async function gruposAtualizadosEm(): Promise<string | null> {
   return data?.[0]?.atualizado_em ?? null;
 }
 
+/** Relê os grupos do número na Evolution e espera o cache ser regravado (costuma levar de 30 s a 2 min). Falha se passar de 3 min. */
+export async function sincronizarGrupos(): Promise<void> {
+  const antes = await gruposAtualizadosEm();
+  await atualizarGruposEnvio();
+  for (let i = 0; i < 36; i++) {
+    await new Promise((ok) => setTimeout(ok, 5000));
+    if ((await gruposAtualizadosEm().catch(() => antes)) !== antes) return;
+  }
+  throw new Error("A sincronização dos grupos demorou demais. Tente de novo em alguns minutos.");
+}
+
 /* ---------- Envio: sequência fixa de mensagens (por agência) e modelos ---------- */
 import { normalizarBlocos, type BlocoEnvio } from "@/lib/relatoriosEnvioBlocos";
 export type { BlocoEnvio } from "@/lib/relatoriosEnvioBlocos";
