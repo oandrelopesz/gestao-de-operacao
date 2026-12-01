@@ -32,7 +32,7 @@ for (const [nome, tela] of [["desktop", { width: 1440, height: 900 }], ["celular
   const tags = p.getByText(/Mensagem agendada:/);
   ok(await tags.count() === 1, `${nome}: exatamente 1 cliente com a tag (${await tags.count()})`);
   const txt = (await tags.first().textContent()) ?? "";
-  ok(/05\/12\/26,? 09:00/.test(txt) && /\(\+1\)/.test(txt), `${nome}: mostra o 1º horário e (+1) → "${txt}"`);
+  ok(/05\/12\/2026,? 09:00/.test(txt) && /\(\+1\)/.test(txt), `${nome}: mostra o 1º horário e (+1) → "${txt}"`);
   ok(((await tags.first().locator("xpath=ancestor::*[@title][1]").getAttribute("title")) ?? "").includes("06/12/2026"), `${nome}: tooltip lista todos os horários`);
   await tags.first().scrollIntoViewIfNeeded();
   await p.screenshot({ path: `${SAIDA}/${nome}.png` });
