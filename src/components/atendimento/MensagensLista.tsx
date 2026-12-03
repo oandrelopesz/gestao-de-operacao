@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarClock, CheckSquare, Eye, EyeOff, File as IconeArquivo, FileAudio, FileVideo, Image as IconeImagem, Loader2, Paperclip, Search, Send, Sparkles, Undo2, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CalendarClock, CheckSquare, Eye, EyeOff, File as IconeArquivo, FileAudio, FileVideo, Image as IconeImagem, Loader2, Mic, Paperclip, Search, Send, Sparkles, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { GravadorAudio } from "@/components/atendimento/GravadorAudio";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useAgencias } from "@/lib/agencias";
@@ -66,6 +68,10 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
   const [porCliente, setPorCliente] = useState(false); // true: cada cliente leva o próprio rascunho
   const [arquivos, setArquivos] = useState<Arquivo[]>([]);
   const [subida, setSubida] = useState<number | null>(null); // 0..1 enquanto sobem os arquivos para o R2
+  const [gravando, setGravando] = useState(false); // gravador do diálogo em uso: segura o envio até parar
+  const [gravarAoAbrir, setGravarAoAbrir] = useState(false); // veio do clipe do cartão: já começa a gravar
+  const seletor = useRef<HTMLInputElement>(null);
+  const alvo = useRef<{ id: string; texto: string } | null>(null); // cartão que abriu o seletor de arquivo
 
   const carregar = useCallback(async () => {
     try {
@@ -102,18 +108,32 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
       setSel((p) => { const n = new Set(p); n.delete(c.id); return n; });
     } catch (e) { toast.error(msg(e, "Não foi possível ocultar.")); }
   };
-  const abrir = (ids: string[], inicial = "", agendar = false, individual = false) => { setTexto(inicial); setAntesIA(null); setPedidoIA(""); setQuando(agendar ? diaH(1, 9) : ""); setPorCliente(individual); setArquivos([]); setSubida(null); setPara(ids); };
-  const anexar = (lista: FileList | null) => {
-    if (!lista?.length) return;
+  const abrir = (ids: string[], inicial = "", agendar = false, individual = false) => { setTexto(inicial); setAntesIA(null); setPedidoIA(""); setQuando(agendar ? diaH(1, 9) : ""); setPorCliente(individual); setArquivos([]); setSubida(null); setGravando(false); setGravarAoAbrir(false); setPara(ids); };
+  /** Transforma os arquivos escolhidos em anexos, respeitando o limite de quantidade e de tamanho. */
+  const montar = (lista: File[], jaTem: number): Arquivo[] => {
     const novos: Arquivo[] = [];
-    for (const file of Array.from(lista)) {
-      if (arquivos.length + novos.length >= MAX_ARQUIVOS) { toast.error(`No máximo ${MAX_ARQUIVOS} arquivos por mensagem.`); break; }
+    for (const file of lista) {
+      if (jaTem + novos.length >= MAX_ARQUIVOS) { toast.error(`No máximo ${MAX_ARQUIVOS} arquivos por mensagem.`); break; }
       if (file.size > MAX_BYTES) { toast.error(`${file.name} passa de 100 MB.`); continue; }
       const mime = mimeDe(file);
       // acima de 16 MB o WhatsApp recusa foto, vídeo e áudio normais: já vai como documento
       novos.push({ id: crypto.randomUUID(), file, mime, documento: file.size > LIMITE_MIDIA, legenda: "" });
     }
-    setArquivos((p) => [...p, ...novos]);
+    return novos;
+  };
+  const anexar = (lista: FileList | File[] | null) => { if (lista?.length) setArquivos((p) => [...p, ...montar(Array.from(lista), p.length)]); };
+  /** Clipe do cartão: escolhe o tipo, o seletor abre já filtrado, e o diálogo de envio abre com o arquivo. */
+  const escolherTipo = (c: ClienteRel, accept: string, rascunho: string) => {
+    alvo.current = { id: c.id, texto: rascunho };
+    if (!seletor.current) return;
+    seletor.current.accept = accept;
+    seletor.current.click();
+  };
+  const aoEscolher = (lista: FileList | null) => {
+    const a = alvo.current, files = Array.from(lista ?? []);
+    if (!a || !files.length) return;
+    abrir([a.id], a.texto);
+    setArquivos(montar(files, 0));
   };
   const melhorar = async () => {
     if (!texto.trim()) { toast.error("Escreva a mensagem primeiro."); return; }
@@ -203,6 +223,18 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
               <Textarea value={rascunho} disabled={!d} rows={3} className="resize-y text-sm" placeholder="Escreva a mensagem..." aria-label={`Mensagem para ${c.nome}`}
                 onChange={(e) => setRascunhos((p) => ({ ...p, [c.id]: e.target.value }))} />
               <div className="flex flex-wrap justify-end gap-1.5">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button size="icon" variant="outline" className="h-8 w-8" disabled={!d} title="Anexar áudio, imagem, vídeo ou arquivo" aria-label={`Anexar arquivo para ${c.nome}`}><Paperclip size={14} /></Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onSelect={() => escolherTipo(c, "audio/*", rascunho)}><FileAudio size={14} className="mr-2" /> Áudio</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => { abrir([c.id], rascunho); setGravarAoAbrir(true); }}><Mic size={14} className="mr-2" /> Gravar áudio</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => escolherTipo(c, "image/*", rascunho)}><IconeImagem size={14} className="mr-2" /> Imagem</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => escolherTipo(c, "video/*", rascunho)}><FileVideo size={14} className="mr-2" /> Vídeo</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => escolherTipo(c, "*/*", rascunho)}><IconeArquivo size={14} className="mr-2" /> Arquivo</DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
                 <Button size="sm" variant="outline" className="h-8 gap-1.5" disabled={!d} onClick={() => abrir([c.id], rascunho, true)}><CalendarClock size={14} /> Agendar</Button>
                 <Button size="sm" variant="outline" className="h-8 gap-1.5" disabled={!d} onClick={() => abrir([c.id], rascunho)}><Send size={14} /> Enviar</Button>
               </div>
@@ -234,6 +266,7 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
         <Button size="sm" variant="outline" className="h-8 gap-1.5 text-xs" onClick={() => setSel(new Set(enviaveis.map((c) => c.id)))}><CheckSquare size={13} /> Selecionar todos ({enviaveis.length})</Button>
       )}
 
+      <input ref={seletor} type="file" multiple className="sr-only" tabIndex={-1} aria-hidden="true" data-testid="seletor-cartao" onChange={(e) => { aoEscolher(e.target.files); e.target.value = ""; }} />
       <Dialog open={!!para} onOpenChange={(v) => { if (!v && !enviando && !melhorando) setPara(null); }}>
         <DialogContent className="max-w-lg">
           <DialogHeader><DialogTitle>{porCliente ? "Rascunhos para" : "Mensagem para"} {para?.length} {para?.length === 1 ? "cliente" : "clientes"}</DialogTitle></DialogHeader>
@@ -255,12 +288,15 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
           <div className="space-y-2 rounded-md border p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs text-muted-foreground">Arquivos{para && para.length > 1 ? " (vão para todos)" : ""}: fotos, vídeos, áudios e documentos</span>
+              <div className="flex flex-wrap items-center gap-1.5">
+              <GravadorAudio auto={gravarAoAbrir} disabled={enviando} onGravando={setGravando} onGravado={(f) => anexar([f])} />
               <Button asChild type="button" size="sm" variant="outline" className="h-8 gap-1.5">
                 <label className={cn("cursor-pointer", enviando && "pointer-events-none opacity-50")}>
                   <Paperclip size={14} /> Anexar
                   <input type="file" multiple className="sr-only" aria-label="Anexar arquivos" disabled={enviando} onChange={(e) => { anexar(e.target.files); e.target.value = ""; }} />
                 </label>
               </Button>
+              </div>
             </div>
             {arquivos.length > 0 && (
               <ul className="max-h-48 space-y-1.5 overflow-y-auto">
@@ -300,10 +336,10 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
           </div>
           <p className="text-xs text-muted-foreground">As mensagens saem uma a uma, com pausa de 20 a 60 s entre elas, no horário marcado. Áudio sai como se você tivesse gravado na hora; o texto principal vai de legenda na primeira foto, vídeo ou documento; se algum arquivo tiver mensagem própria, o texto principal vai antes, sozinho. A IA não inventa número: só usa os que estão no texto ou no seu pedido.</p>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" className="flex-1" disabled={enviando || melhorando || !quando || (!porCliente && !texto.trim() && !arquivos.length)} onClick={() => void enviar(true)}>
+            <Button type="button" className="flex-1" disabled={enviando || melhorando || gravando || !quando || (!porCliente && !texto.trim() && !arquivos.length)} onClick={() => void enviar(true)}>
               {enviando ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <CalendarClock className="mr-1.5 h-4 w-4" />} Agendar
             </Button>
-            <Button type="button" variant="outline" className="flex-1" disabled={enviando || melhorando || (!porCliente && !texto.trim() && !arquivos.length)} onClick={() => void enviar(false)}>
+            <Button type="button" variant="outline" className="flex-1" disabled={enviando || melhorando || gravando || (!porCliente && !texto.trim() && !arquivos.length)} onClick={() => void enviar(false)}>
               <Send className="mr-1.5 h-4 w-4" /> Enviar agora
             </Button>
           </div>
