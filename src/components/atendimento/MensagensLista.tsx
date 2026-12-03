@@ -23,7 +23,7 @@ const ATALHOS: [string, number, number][] = [["Hoje 18h", 0, 18], ["Amanhã 8h",
 const t = (nome: string) => supabase.from(nome as any) as any;
 const msg = (e: unknown, padrao: string) => (e instanceof Error ? e.message : padrao);
 type Destino = { jid: string; nome: string; tipo: string };
-type Arquivo = { id: string; file: File; mime: string; documento: boolean };
+type Arquivo = { id: string; file: File; mime: string; documento: boolean; legenda: string };
 const MAX_ARQUIVOS = 10, MAX_BYTES = 100 * 1024 * 1024, LIMITE_MIDIA = 16 * 1024 * 1024;
 const MIME_POR_EXT: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm", mkv: "video/x-matroska", mp3: "audio/mpeg", m4a: "audio/mp4", ogg: "audio/ogg", opus: "audio/ogg", wav: "audio/wav", aac: "audio/aac", pdf: "application/pdf" };
 const mimeDe = (f: File) => (f.type || MIME_POR_EXT[f.name.split(".").pop()?.toLowerCase() ?? ""] || "application/octet-stream").toLowerCase();
@@ -111,7 +111,7 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
       if (file.size > MAX_BYTES) { toast.error(`${file.name} passa de 100 MB.`); continue; }
       const mime = mimeDe(file);
       // acima de 16 MB o WhatsApp recusa foto, vídeo e áudio normais: já vai como documento
-      novos.push({ id: crypto.randomUUID(), file, mime, documento: file.size > LIMITE_MIDIA });
+      novos.push({ id: crypto.randomUUID(), file, mime, documento: file.size > LIMITE_MIDIA, legenda: "" });
     }
     setArquivos((p) => [...p, ...novos]);
   };
@@ -137,7 +137,7 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
         const a = arquivos[i], caminho = `${crypto.randomUUID()}-${nomeSeguro(a.file.name) || "arquivo"}`;
         setSubida(i / arquivos.length);
         await enviarR2("atendimento", caminho, a.file, a.mime, (f) => setSubida((i + f) / arquivos.length));
-        subidos.push({ chave: `atendimento/${caminho}`, nome: a.file.name, mime: a.mime, tamanho: a.file.size, documento: a.documento });
+        subidos.push({ chave: `atendimento/${caminho}`, nome: a.file.name, mime: a.mime, tamanho: a.file.size, documento: a.documento, ...(a.legenda.trim() ? { legenda: a.legenda.trim() } : {}) });
       }
       setSubida(null);
       const r = { agendadas: 0, sem_destino: [] as string[] };
@@ -268,7 +268,7 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
                   const { rotulo, Icone } = saida(a);
                   const podeDoc = (a.mime.startsWith("image/") || a.mime.startsWith("video/")) && a.file.size <= LIMITE_MIDIA;
                   return (
-                    <li key={a.id} className="flex items-center gap-2 rounded-md bg-muted/50 px-2 py-1.5 text-xs">
+                    <li key={a.id} className="flex flex-wrap items-center gap-2 rounded-md bg-muted/50 px-2 py-1.5 text-xs">
                       <Icone size={16} className="shrink-0 text-muted-foreground" />
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-medium" title={a.file.name}>{a.file.name}</p>
@@ -281,6 +281,7 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
                         </label>
                       )}
                       <Button type="button" size="icon" variant="ghost" className="h-7 w-7 shrink-0" disabled={enviando} aria-label={`Remover ${a.file.name}`} onClick={() => setArquivos((p) => p.filter((x) => x.id !== a.id))}><X size={14} /></Button>
+                      <Input className="h-8 w-full basis-full bg-background text-xs" maxLength={1000} disabled={enviando} value={a.legenda} placeholder={a.mime.startsWith("audio/") && !a.documento ? "Mensagem depois deste áudio (opcional)" : "Mensagem só deste arquivo (opcional)"} aria-label={`Mensagem de ${a.file.name}`} onChange={(e) => setArquivos((p) => p.map((x) => (x.id === a.id ? { ...x, legenda: e.target.value } : x)))} />
                     </li>
                   );
                 })}
@@ -297,7 +298,7 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
               {ATALHOS.map(([nome, dias, h]) => <button key={nome} type="button" className={chip(quando === diaH(dias, h))} onClick={() => setQuando(diaH(dias, h))}>{nome}</button>)}
             </div>
           </div>
-          <p className="text-xs text-muted-foreground">As mensagens saem uma a uma, com pausa de 20 a 60 s entre elas, no horário marcado. Áudio sai como se você tivesse gravado na hora; o texto vai de legenda na primeira foto, vídeo ou documento. A IA não inventa número: só usa os que estão no texto ou no seu pedido.</p>
+          <p className="text-xs text-muted-foreground">As mensagens saem uma a uma, com pausa de 20 a 60 s entre elas, no horário marcado. Áudio sai como se você tivesse gravado na hora; o texto principal vai de legenda na primeira foto, vídeo ou documento; se algum arquivo tiver mensagem própria, o texto principal vai antes, sozinho. A IA não inventa número: só usa os que estão no texto ou no seu pedido.</p>
           <div className="flex flex-wrap gap-2">
             <Button type="button" className="flex-1" disabled={enviando || melhorando || !quando || (!porCliente && !texto.trim() && !arquivos.length)} onClick={() => void enviar(true)}>
               {enviando ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <CalendarClock className="mr-1.5 h-4 w-4" />} Agendar

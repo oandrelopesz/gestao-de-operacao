@@ -182,3 +182,20 @@ test("assinaturaEnvio: mesmo texto com arquivos diferentes não é duplicado", (
   assert.notEqual(a, assinaturaEnvio("oi", [{ nome: "a.jpg", tamanho: 1, documento: true }]));
   assert.equal(assinaturaEnvio("oi", null), "oi");
 });
+
+test("planoDeEnvio: legenda própria por arquivo; áudio manda a mensagem logo depois; texto principal vai antes", () => {
+  const foto = { ...anx("a.jpg", "image/jpeg"), legenda: "  frente " }, video = { ...anx("v.mp4", "video/mp4"), legenda: "lado" }, voz = { ...anx("v.mp3", "audio/mpeg"), legenda: "ouça" };
+  assert.deepEqual(planoDeEnvio("", [foto, video]).map((p: any) => p.legenda), ["frente", "lado"]);
+  assert.deepEqual(planoDeEnvio("", [voz, foto]).map((p: any) => p.tipo + ":" + (p.texto ?? p.legenda ?? "")), ["audio:", "texto:ouça", "midia:frente"]);
+  assert.deepEqual(planoDeEnvio("geral", [foto, anx("b.jpg", "image/jpeg")]).map((p: any) => p.tipo + ":" + (p.texto ?? p.legenda)), ["texto:geral", "midia:frente", "midia:"]);
+  assert.equal((planoDeEnvio("geral", [anx("a.jpg", "image/jpeg"), anx("b.jpg", "image/jpeg")])[0] as any).legenda, "geral"); // sem legenda própria: regra antiga
+});
+
+test("validarAnexos guarda a legenda aparada e recusa legenda gigante; assinatura muda com a legenda", () => {
+  const base = { chave: "atendimento/x.jpg", nome: "x", mime: "image/jpeg", tamanho: 1 };
+  assert.equal((validarAnexos([{ ...base, legenda: "  oi " }]) as any).valor[0].legenda, "oi");
+  assert.equal("legenda" in (validarAnexos([{ ...base, legenda: "  " }]) as any).valor[0], false);
+  assert.equal(validarAnexos([{ ...base, legenda: "x".repeat(1001) }]).ok, false);
+  const a = { nome: "a.jpg", tamanho: 1, documento: false };
+  assert.notEqual(assinaturaEnvio("", [{ ...a, legenda: "um" }]), assinaturaEnvio("", [{ ...a, legenda: "dois" }]));
+});

@@ -160,7 +160,8 @@ export function numerosInventados(material: string, saida: string): string[] {
 
 // ---------------------------------------------------------------- anexos (fotos, vídeos, áudios, documentos)
 /** Arquivo guardado no R2 (módulo "atendimento") que acompanha a mensagem. `documento`: manda como arquivo, sem virar foto, vídeo ou áudio. */
-export interface Anexo { chave: string; nome: string; mime: string; tamanho: number; documento: boolean }
+/** `legenda`: mensagem só deste arquivo (opcional); vazia, o arquivo segue a regra do texto principal. */
+export interface Anexo { chave: string; nome: string; mime: string; tamanho: number; documento: boolean; legenda?: string }
 export const MAX_ANEXOS = 10;
 export const MAX_ANEXO_BYTES = 100 * 1024 * 1024;
 /** Acima disso o WhatsApp costuma recusar foto, vídeo e áudio normais; como documento passa. */
@@ -181,7 +182,9 @@ export function validarAnexos(v: unknown): Validado<Anexo[]> {
     const mime = /^[\w.+-]+\/[\w.+-]+$/.test(txt(a?.mime)) ? txt(a.mime).toLowerCase() : "application/octet-stream";
     const tamanho = Number(a?.tamanho);
     if (!Number.isFinite(tamanho) || tamanho < 0 || tamanho > MAX_ANEXO_BYTES) return falha(`${p}.tamanho passa de 100 MB`);
-    r.push({ chave, nome, mime, tamanho, documento: a?.documento === true });
+    const legenda = txt(a?.legenda);
+    if (legenda.length > LEGENDA_MAX) return falha(`${p}.legenda passa de ${LEGENDA_MAX} caracteres`);
+    r.push({ chave, nome, mime, tamanho, documento: a?.documento === true, ...(legenda ? { legenda } : {}) });
   }
   return { ok: true, valor: r };
 }
@@ -201,20 +204,24 @@ export type Passo =
   | { tipo: "texto"; texto: string }
   | { tipo: "audio"; anexo: Anexo }
   | { tipo: "midia"; anexo: Anexo; mediatype: "image" | "video" | "document"; legenda: string };
-/** Ordem de envio: cada anexo é uma mensagem. O texto vai de legenda do primeiro anexo que aceita legenda (áudio não aceita); sem esse anexo, ou se for longo demais, vai antes, em mensagem própria. */
+/** Ordem de envio: cada anexo é uma mensagem. Arquivo com `legenda` própria leva a sua (áudio não aceita legenda: a mensagem sai logo depois dele).
+ *  Texto principal: se algum arquivo tem legenda própria, vai antes, em mensagem separada; senão vai de legenda do primeiro anexo que aceita
+ *  (áudio não aceita) e, sem esse anexo ou se for longo demais, também antes, em mensagem própria. */
 export function planoDeEnvio(texto: string, anexos: Anexo[]): Passo[] {
   const t = texto.trim();
-  const passos: Passo[] = anexos.map((anexo) => {
-    const tipo = tipoDoAnexo(anexo);
-    return tipo === "audio" ? { tipo: "audio", anexo } : { tipo: "midia", anexo, mediatype: tipo, legenda: "" };
+  const propria = anexos.some((a) => a.legenda?.trim());
+  const passos: Passo[] = anexos.flatMap((anexo): Passo[] => {
+    const tipo = tipoDoAnexo(anexo), l = anexo.legenda?.trim() ?? "";
+    if (tipo === "audio") return [{ tipo: "audio", anexo }, ...(l ? [{ tipo: "texto", texto: l } as Passo] : [])];
+    return [{ tipo: "midia", anexo, mediatype: tipo, legenda: l }];
   });
   if (!t) return passos;
-  const i = passos.findIndex((p) => p.tipo === "midia");
+  const i = propria ? -1 : passos.findIndex((p) => p.tipo === "midia");
   if (i >= 0 && t.length <= LEGENDA_MAX) (passos[i] as Extract<Passo, { tipo: "midia" }>).legenda = t;
   else passos.unshift({ tipo: "texto", texto: t });
   return passos;
 }
 
 /** Texto + arquivos que identificam a mensagem para o bloqueio de duplicado (mesma foto com a mesma legenda no mesmo chat em 24 h). */
-export const assinaturaEnvio = (texto: string, anexos: Pick<Anexo, "nome" | "tamanho" | "documento">[] | null | undefined) =>
-  `${texto}${(anexos ?? []).map((a) => `\n[anexo] ${a.nome} ${a.tamanho} ${a.documento ? "doc" : ""}`).join("")}`;
+export const assinaturaEnvio = (texto: string, anexos: Pick<Anexo, "nome" | "tamanho" | "documento" | "legenda">[] | null | undefined) =>
+  `${texto}${(anexos ?? []).map((a) => `\n[anexo] ${a.nome} ${a.tamanho} ${a.documento ? "doc" : ""} ${a.legenda ?? ""}`).join("")}`;

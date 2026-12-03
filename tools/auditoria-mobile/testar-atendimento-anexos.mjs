@@ -83,8 +83,11 @@ for (const [nome, tela] of [["desktop", { width: 1440, height: 900 }], ["celular
     // ---- contato: agendar para daqui a 3 min, só áudio + foto como documento (sem texto)
     await cartao("[TESTE] Anexos contato").getByRole("button", { name: "Agendar" }).click();
     await dlg.getByLabel("Texto da mensagem").fill(`Teste agendado ${marca} (contato)`);
-    await dlg.locator('input[type=file]').setInputFiles([A.mp3, A.jpg]);
+    await dlg.locator('input[type=file]').setInputFiles([A.mp3, A.jpg, A.mp4]);
     await dlg.locator("li").nth(1).getByRole("checkbox").click();
+    await dlg.getByLabel("Mensagem de audio.mp3").fill(`Ouça ${marca}`);
+    await dlg.getByLabel("Mensagem de foto.jpg").fill(`Foto doc ${marca}`);
+    await dlg.getByLabel("Mensagem de video.mp4").fill(`Vídeo ${marca}`);
     const d = new Date(Date.now() + 3 * 60_000), z = (n) => String(n).padStart(2, "0");
     await dlg.getByLabel("Data e hora do envio").fill(`${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`);
     await p.screenshot({ path: `${SAIDA}/${nome}-dialogo.png` });
@@ -92,13 +95,16 @@ for (const [nome, tela] of [["desktop", { width: 1440, height: 900 }], ["celular
     await p.getByText(/1 agendada/).waitFor({ timeout: 90_000 });
     ok(true, `${nome}: agendou com anexos`);
     const { rows } = await db.query("select estado, anexos from atendimento_sugestoes where cliente=$1 and texto like $2", ["[TESTE] Anexos contato", `%${marca}%`]);
-    ok(rows[0]?.estado === "agendada" && rows[0].anexos.length === 2 && rows[0].anexos[1].documento === true, `${nome}: gravou agendada com 2 anexos (jpg como documento)`);
+    ok(rows[0]?.estado === "agendada" && rows[0].anexos.length === 3 && rows[0].anexos[1].documento === true && rows[0].anexos[2].legenda === `Vídeo ${marca}`, `${nome}: gravou agendada com 3 anexos, jpg como documento e mensagem por arquivo`);
     const r = await esperarEstado("[TESTE] Anexos contato", ["enviada", "falhou"], 420_000);
     ok(r?.estado === "enviada", `${nome}: contato enviada no horário (${r?.estado} ${r?.erro ?? ""})`);
     await dorme(3000);
     const msgs = await tiposNaEvolution(CONTATO, t0);
     console.log("     contato na Evolution:", JSON.stringify(msgs));
     ok(msgs.some((m) => m.tipo === "audioMessage" && m.ptt === true) && msgs.some((m) => m.tipo.startsWith("document")), `${nome}: chegou áudio de voz e foto como documento`);
+    ok(msgs.some((m) => m.tipo === "audioMessage" && m.ptt === true) && msgs.some((m) => m.tipo === "videoMessage" && m.legenda === `Vídeo ${marca}`) && msgs.some((m) => m.tipo.startsWith("document") && m.legenda === `Foto doc ${marca}`), `${nome}: cada arquivo chegou com a sua mensagem`);
+    ok(msgs.some((m) => m.tipo === "conversation" || m.tipo === "extendedTextMessage"), `${nome}: mensagem do áudio chegou como texto logo depois`);
+    ok(!msgs.some((m) => (m.legenda ?? "").includes(`Teste agendado ${marca}`)), `${nome}: com legenda própria, o texto principal não vira legenda`);
   }
   ok(await p.evaluate(() => document.documentElement.scrollWidth) <= tela.width, `${nome}: sem rolagem lateral`);
   ok(erros.length === 0, `${nome}: sem erro de página ${erros.join(" | ")}`);

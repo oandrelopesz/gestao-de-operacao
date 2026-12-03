@@ -8,7 +8,7 @@ const ok = ({ error }: { error: { message: string } | null }) => { if (error) th
 
 export type EstadoSug = "pendente" | "agendada" | "enviando" | "enviada" | "descartada" | "falhou" | "substituida";
 /** Arquivo no R2 (módulo "atendimento") que acompanha a mensagem. `documento`: sai como arquivo, não como foto, vídeo ou áudio. */
-export interface Anexo { chave: string; nome: string; mime: string; tamanho: number; documento: boolean }
+export interface Anexo { chave: string; nome: string; mime: string; tamanho: number; documento: boolean; legenda?: string }
 export interface Sugestao {
   id: string; rodada: string; cliente: string; cliente_id?: string | null; agencia: string; etiqueta: "effect" | "pessoal" | "spike" | "alt";
   chat_nome: string; chat_tipo: "grupo" | "privado"; telefone: string | null; jid: string | null;

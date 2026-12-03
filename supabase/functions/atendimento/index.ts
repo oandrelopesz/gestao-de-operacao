@@ -351,11 +351,15 @@ async function enviarUma(sb: any, s: any): Promise<{ estado: "enviada" | "falhou
     .gte("enviada_em", new Date(Date.now() - 24 * 3600e3).toISOString());
   if (duplicado((enviadas ?? []).map((e: any) => ({ ...e, texto: assinaturaEnvio(e.texto, e.anexos) })), s.jid, assinaturaEnvio(s.texto, anexos), Date.now())) return { estado: "falhou", erro: "duplicado: o mesmo texto já foi enviado a este chat nas últimas 24 h" };
   let texto: string = s.texto, mentioned: string[] = [], aviso: string | null = null;
-  if (s.chat_tipo === "grupo" && texto.includes("@")) {
+  const temArroba = s.chat_tipo === "grupo" && [texto, ...anexos.map((a) => a.legenda ?? "")].some((x) => x.includes("@"));
+  if (temArroba) {
     try {
-      const m = casarMencoes(texto, await participantes(s.jid));
-      texto = m.texto; mentioned = m.mentioned;
-      if (m.sem.length) aviso = `menção sem correspondência: ${m.sem.join(", ")}`;
+      const gente = await participantes(s.jid), sem: string[] = [];
+      const casa = (x: string) => { if (!x.includes("@")) return x; const m = casarMencoes(x, gente); mentioned.push(...m.mentioned); sem.push(...m.sem); return m.texto; };
+      texto = casa(texto);
+      for (const a of anexos) if (a.legenda) a.legenda = casa(a.legenda);
+      mentioned = [...new Set(mentioned)];
+      if (sem.length) aviso = `menção sem correspondência: ${[...new Set(sem)].join(", ")}`;
     } catch (e: any) { aviso = `menções não verificadas (${String(e?.message || e).slice(0, 80)})`; }
   }
   const passos = planoDeEnvio(texto, anexos);
