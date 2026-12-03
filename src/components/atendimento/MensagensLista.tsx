@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarClock, CheckSquare, Eye, EyeOff, Loader2, Search, Send, Sparkles, Undo2, X } from "lucide-react";
+import { CalendarClock, CheckSquare, Eye, EyeOff, File as IconeArquivo, FileAudio, FileVideo, Image as IconeImagem, Loader2, Paperclip, Search, Send, Sparkles, Undo2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,8 @@ import { useEstadoF5 } from "@/lib/estadoF5";
 import { useBusca } from "@/lib/useBusca";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
-import { enviarAvulsa, melhorarTextoSolto } from "@/lib/atendimentoApi";
+import { enviarAvulsa, melhorarTextoSolto, type Anexo } from "@/lib/atendimentoApi";
+import { apagarR2, enviarR2 } from "@/lib/r2";
 import { formatarHorario } from "@/components/atendimento/CartaoSugestao";
 import { listarClientes, type ClienteRel } from "@/lib/relatoriosApi";
 
@@ -22,6 +23,22 @@ const ATALHOS: [string, number, number][] = [["Hoje 18h", 0, 18], ["Amanhã 8h",
 const t = (nome: string) => supabase.from(nome as any) as any;
 const msg = (e: unknown, padrao: string) => (e instanceof Error ? e.message : padrao);
 type Destino = { jid: string; nome: string; tipo: string };
+type Arquivo = { id: string; file: File; mime: string; documento: boolean };
+const MAX_ARQUIVOS = 10, MAX_BYTES = 100 * 1024 * 1024, LIMITE_MIDIA = 16 * 1024 * 1024;
+const MIME_POR_EXT: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", mp4: "video/mp4", mov: "video/quicktime", webm: "video/webm", mkv: "video/x-matroska", mp3: "audio/mpeg", m4a: "audio/mp4", ogg: "audio/ogg", opus: "audio/ogg", wav: "audio/wav", aac: "audio/aac", pdf: "application/pdf" };
+const mimeDe = (f: File) => (f.type || MIME_POR_EXT[f.name.split(".").pop()?.toLowerCase() ?? ""] || "application/octet-stream").toLowerCase();
+/** Só jpeg, png e webp o WhatsApp desenha como foto; o resto de imagem sai como documento (igual à função `atendimento`). */
+const comoFoto = (m: string) => ["image/jpeg", "image/png", "image/webp"].includes(m);
+const tamanhoTxt = (b: number) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+const nomeSeguro = (n: string) => n.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9._-]/g, "_").slice(-100);
+/** Como o arquivo vai sair no WhatsApp, para o rótulo da lista. */
+function saida(a: Arquivo): { rotulo: string; Icone: typeof IconeArquivo } {
+  if (a.documento) return { rotulo: "Documento", Icone: IconeArquivo };
+  if (a.mime.startsWith("video/")) return { rotulo: "Vídeo", Icone: FileVideo };
+  if (a.mime.startsWith("audio/")) return { rotulo: "Áudio gravado na hora", Icone: FileAudio };
+  if (comoFoto(a.mime)) return { rotulo: "Foto", Icone: IconeImagem };
+  return { rotulo: "Documento", Icone: IconeArquivo };
+}
 type Tipo = "todos" | "grupo" | "contato" | "sem";
 const TIPOS: [Tipo, string][] = [["todos", "Todos"], ["grupo", "Grupos"], ["contato", "Contatos"], ["sem", "Sem destino"]];
 
@@ -47,6 +64,8 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
   const [quando, setQuando] = useState("");
   const [enviando, setEnviando] = useState(false);
   const [porCliente, setPorCliente] = useState(false); // true: cada cliente leva o próprio rascunho
+  const [arquivos, setArquivos] = useState<Arquivo[]>([]);
+  const [subida, setSubida] = useState<number | null>(null); // 0..1 enquanto sobem os arquivos para o R2
 
   const carregar = useCallback(async () => {
     try {
@@ -83,7 +102,19 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
       setSel((p) => { const n = new Set(p); n.delete(c.id); return n; });
     } catch (e) { toast.error(msg(e, "Não foi possível ocultar.")); }
   };
-  const abrir = (ids: string[], inicial = "", agendar = false, individual = false) => { setTexto(inicial); setAntesIA(null); setPedidoIA(""); setQuando(agendar ? diaH(1, 9) : ""); setPorCliente(individual); setPara(ids); };
+  const abrir = (ids: string[], inicial = "", agendar = false, individual = false) => { setTexto(inicial); setAntesIA(null); setPedidoIA(""); setQuando(agendar ? diaH(1, 9) : ""); setPorCliente(individual); setArquivos([]); setSubida(null); setPara(ids); };
+  const anexar = (lista: FileList | null) => {
+    if (!lista?.length) return;
+    const novos: Arquivo[] = [];
+    for (const file of Array.from(lista)) {
+      if (arquivos.length + novos.length >= MAX_ARQUIVOS) { toast.error(`No máximo ${MAX_ARQUIVOS} arquivos por mensagem.`); break; }
+      if (file.size > MAX_BYTES) { toast.error(`${file.name} passa de 100 MB.`); continue; }
+      const mime = mimeDe(file);
+      // acima de 16 MB o WhatsApp recusa foto, vídeo e áudio normais: já vai como documento
+      novos.push({ id: crypto.randomUUID(), file, mime, documento: file.size > LIMITE_MIDIA });
+    }
+    setArquivos((p) => [...p, ...novos]);
+  };
   const melhorar = async () => {
     if (!texto.trim()) { toast.error("Escreva a mensagem primeiro."); return; }
     setMelhorando(true);
@@ -92,34 +123,47 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
     finally { setMelhorando(false); }
   };
   const enviar = async (agendar: boolean) => {
-    if (!para || (!porCliente && !texto.trim())) { toast.error("Escreva a mensagem."); return; }
+    if (!para || (!porCliente && !texto.trim() && !arquivos.length)) { toast.error("Escreva a mensagem ou anexe um arquivo."); return; }
     let data: Date | null = null;
     if (agendar) {
       data = quando ? new Date(quando) : null;
       if (!data || !data.getTime() || data.getTime() < Date.now() + 60_000) { toast.error("Escolha um horário futuro."); return; }
     }
     setEnviando(true);
+    const subidos: Anexo[] = [];
+    let saiuAlgum = false;
     try {
+      for (let i = 0; i < arquivos.length; i++) {
+        const a = arquivos[i], caminho = `${crypto.randomUUID()}-${nomeSeguro(a.file.name) || "arquivo"}`;
+        setSubida(i / arquivos.length);
+        await enviarR2("atendimento", caminho, a.file, a.mime, (f) => setSubida((i + f) / arquivos.length));
+        subidos.push({ chave: `atendimento/${caminho}`, nome: a.file.name, mime: a.mime, tamanho: a.file.size, documento: a.documento });
+      }
+      setSubida(null);
       const r = { agendadas: 0, sem_destino: [] as string[] };
       if (porCliente) {
         for (const id of para) {
           const x = (rascunhos[id] ?? "").trim();
           if (!x) continue;
-          const u = await enviarAvulsa([id], x, data);
+          const u = await enviarAvulsa([id], x, data, subidos);
           r.agendadas += u.agendadas; r.sem_destino.push(...u.sem_destino);
         }
       } else {
-        const u = await enviarAvulsa(para, texto.trim(), data);
+        const u = await enviarAvulsa(para, texto.trim(), data, subidos);
         r.agendadas = u.agendadas; r.sem_destino = u.sem_destino;
       }
+      saiuAlgum = r.agendadas > 0;
       if (r.sem_destino.length) toast.warning(`Sem destino, ficaram de fora: ${r.sem_destino.join(", ")}`);
       const quandoTxt = data ? ` para ${data.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}` : "";
       if (r.agendadas) toast.success(data ? `${r.agendadas} agendada${r.agendadas > 1 ? "s" : ""}${quandoTxt}` : r.agendadas === 1 ? "Enviando…" : `${r.agendadas} enviando, com pausa de 20 a 60 s entre elas`);
       setSel((p) => new Set([...p].filter((i) => !para.includes(i))));
       setRascunhos((p) => Object.fromEntries(Object.entries(p).filter(([i]) => !para.includes(i))));
       setPara(null); onMudou(); void carregar();
-    } catch (e) { toast.error(msg(e, "Não foi possível enviar.")); }
-    finally { setEnviando(false); }
+    } catch (e) {
+      toast.error(msg(e, "Não foi possível enviar."));
+      if (!saiuAlgum && subidos.length) void apagarR2("atendimento", subidos.map((a) => a.chave.slice("atendimento/".length))).catch(() => {}); // nada usa os arquivos subidos
+    }
+    finally { setEnviando(false); setSubida(null); }
   };
 
   const chip = (ativo: boolean) => cn("rounded-full border px-3 py-1 text-sm", ativo ? "border-primary bg-primary text-primary-foreground" : "hover:bg-muted");
@@ -159,8 +203,8 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
               <Textarea value={rascunho} disabled={!d} rows={3} className="resize-y text-sm" placeholder="Escreva a mensagem..." aria-label={`Mensagem para ${c.nome}`}
                 onChange={(e) => setRascunhos((p) => ({ ...p, [c.id]: e.target.value }))} />
               <div className="flex flex-wrap justify-end gap-1.5">
-                <Button size="sm" variant="outline" className="h-8 gap-1.5" disabled={!d || !rascunho.trim()} onClick={() => abrir([c.id], rascunho, true)}><CalendarClock size={14} /> Agendar</Button>
-                <Button size="sm" variant="outline" className="h-8 gap-1.5" disabled={!d || !rascunho.trim()} onClick={() => abrir([c.id], rascunho)}><Send size={14} /> Enviar</Button>
+                <Button size="sm" variant="outline" className="h-8 gap-1.5" disabled={!d} onClick={() => abrir([c.id], rascunho, true)}><CalendarClock size={14} /> Agendar</Button>
+                <Button size="sm" variant="outline" className="h-8 gap-1.5" disabled={!d} onClick={() => abrir([c.id], rascunho)}><Send size={14} /> Enviar</Button>
               </div>
             </div>
           );
@@ -209,6 +253,42 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
             </div>
           </>)}
           <div className="space-y-2 rounded-md border p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs text-muted-foreground">Arquivos{para && para.length > 1 ? " (vão para todos)" : ""}: fotos, vídeos, áudios e documentos</span>
+              <Button asChild type="button" size="sm" variant="outline" className="h-8 gap-1.5">
+                <label className={cn("cursor-pointer", enviando && "pointer-events-none opacity-50")}>
+                  <Paperclip size={14} /> Anexar
+                  <input type="file" multiple className="sr-only" aria-label="Anexar arquivos" disabled={enviando} onChange={(e) => { anexar(e.target.files); e.target.value = ""; }} />
+                </label>
+              </Button>
+            </div>
+            {arquivos.length > 0 && (
+              <ul className="max-h-48 space-y-1.5 overflow-y-auto">
+                {arquivos.map((a) => {
+                  const { rotulo, Icone } = saida(a);
+                  const podeDoc = (a.mime.startsWith("image/") || a.mime.startsWith("video/")) && a.file.size <= LIMITE_MIDIA;
+                  return (
+                    <li key={a.id} className="flex items-center gap-2 rounded-md bg-muted/50 px-2 py-1.5 text-xs">
+                      <Icone size={16} className="shrink-0 text-muted-foreground" />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-medium" title={a.file.name}>{a.file.name}</p>
+                        <p className="text-muted-foreground">{tamanhoTxt(a.file.size)} · {rotulo}{a.file.size > LIMITE_MIDIA ? " (grande demais para mídia normal)" : ""}</p>
+                      </div>
+                      {podeDoc && (
+                        <label className="flex shrink-0 cursor-pointer items-center gap-1.5">
+                          <Checkbox checked={a.documento} disabled={enviando} onCheckedChange={(v) => setArquivos((p) => p.map((x) => (x.id === a.id ? { ...x, documento: v === true } : x)))} aria-label={`Enviar ${a.file.name} como documento`} />
+                          Como documento
+                        </label>
+                      )}
+                      <Button type="button" size="icon" variant="ghost" className="h-7 w-7 shrink-0" disabled={enviando} aria-label={`Remover ${a.file.name}`} onClick={() => setArquivos((p) => p.filter((x) => x.id !== a.id))}><X size={14} /></Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {subida !== null && <div className="space-y-1" role="status"><div className="h-1.5 overflow-hidden rounded bg-muted"><div className="h-full bg-primary transition-all" style={{ width: `${Math.round(subida * 100)}%` }} /></div><p className="text-xs text-muted-foreground">Subindo arquivos… {Math.round(subida * 100)}%</p></div>}
+          </div>
+          <div className="space-y-2 rounded-md border p-3">
             <label className="flex flex-col gap-1 text-xs text-muted-foreground">
               Agendar para
               <input type="datetime-local" value={quando} onChange={(e) => setQuando(e.target.value)} className="rounded-md border bg-background px-3 py-2 text-sm text-foreground" aria-label="Data e hora do envio" />
@@ -217,12 +297,12 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
               {ATALHOS.map(([nome, dias, h]) => <button key={nome} type="button" className={chip(quando === diaH(dias, h))} onClick={() => setQuando(diaH(dias, h))}>{nome}</button>)}
             </div>
           </div>
-          <p className="text-xs text-muted-foreground">As mensagens saem uma a uma, com pausa de 20 a 60 s entre elas, no horário marcado. A IA não inventa número: só usa os que estão no texto ou no seu pedido.</p>
+          <p className="text-xs text-muted-foreground">As mensagens saem uma a uma, com pausa de 20 a 60 s entre elas, no horário marcado. Áudio sai como se você tivesse gravado na hora; o texto vai de legenda na primeira foto, vídeo ou documento. A IA não inventa número: só usa os que estão no texto ou no seu pedido.</p>
           <div className="flex flex-wrap gap-2">
-            <Button type="button" className="flex-1" disabled={enviando || melhorando || !quando || (!porCliente && !texto.trim())} onClick={() => void enviar(true)}>
+            <Button type="button" className="flex-1" disabled={enviando || melhorando || !quando || (!porCliente && !texto.trim() && !arquivos.length)} onClick={() => void enviar(true)}>
               {enviando ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <CalendarClock className="mr-1.5 h-4 w-4" />} Agendar
             </Button>
-            <Button type="button" variant="outline" className="flex-1" disabled={enviando || melhorando || (!porCliente && !texto.trim())} onClick={() => void enviar(false)}>
+            <Button type="button" variant="outline" className="flex-1" disabled={enviando || melhorando || (!porCliente && !texto.trim() && !arquivos.length)} onClick={() => void enviar(false)}>
               <Send className="mr-1.5 h-4 w-4" /> Enviar agora
             </Button>
           </div>

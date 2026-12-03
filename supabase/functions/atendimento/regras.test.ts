@@ -133,3 +133,52 @@ test("chatCoberto: casa pelo jid ou pelo nome do chat (ignora caixa e espaços)"
   assert.equal(chatCoberto(c, null, "  marketing  •  RAVELLO "), true);
   assert.equal(chatCoberto(c, "2@g.us", "Outro"), false);
 });
+
+import { assinaturaEnvio, planoDeEnvio, tipoDoAnexo, validarAnexos } from "./regras.ts";
+const anx = (nome: string, mime: string, documento = false) => ({ chave: `atendimento/${nome}`, nome, mime, tamanho: 10, documento });
+
+test("validarAnexos: aceita lista boa, recusa chave fora do módulo, tamanho enorme e excesso", () => {
+  assert.deepEqual(validarAnexos(undefined), { ok: true, valor: [] });
+  const bom = validarAnexos([{ chave: "atendimento/abc-123.jpg", nome: "a/b/c.jpg", mime: "IMAGE/JPEG", tamanho: 5, documento: true }]);
+  assert.deepEqual(bom, { ok: true, valor: [{ chave: "atendimento/abc-123.jpg", nome: "a_b_c.jpg", mime: "image/jpeg", tamanho: 5, documento: true }] });
+  assert.equal(validarAnexos([{ chave: "arquivos/x.pdf", nome: "x", mime: "a/b", tamanho: 1 }]).ok, false);
+  assert.equal(validarAnexos([{ chave: "atendimento/../x", nome: "x", mime: "a/b", tamanho: 1 }]).ok, false);
+  assert.equal(validarAnexos([{ chave: "atendimento/x.mp4", nome: "x", mime: "video/mp4", tamanho: 101 * 1024 * 1024 }]).ok, false);
+  assert.equal(validarAnexos(Array(11).fill({ chave: "atendimento/x.jpg", nome: "x", mime: "image/jpeg", tamanho: 1 })).ok, false);
+  assert.equal(validarAnexos("x").ok, false);
+  // mime estranho vira genérico (sai como documento)
+  assert.equal((validarAnexos([{ chave: "atendimento/x.bin", nome: "x", mime: "???", tamanho: 1 }]) as any).valor[0].mime, "application/octet-stream");
+});
+
+test("tipoDoAnexo: foto, vídeo e áudio normais; documento forçado; formatos que o WhatsApp não desenha viram documento", () => {
+  assert.equal(tipoDoAnexo(anx("a.jpg", "image/jpeg")), "image");
+  assert.equal(tipoDoAnexo(anx("a.png", "image/png")), "image");
+  assert.equal(tipoDoAnexo(anx("a.jpg", "image/jpeg", true)), "document");
+  assert.equal(tipoDoAnexo(anx("a.gif", "image/gif")), "document");
+  assert.equal(tipoDoAnexo(anx("a.heic", "image/heic")), "document");
+  assert.equal(tipoDoAnexo(anx("a.mp4", "video/mp4")), "video");
+  assert.equal(tipoDoAnexo(anx("a.mp4", "video/mp4", true)), "document");
+  assert.equal(tipoDoAnexo(anx("a.mp3", "audio/mpeg")), "audio");
+  assert.equal(tipoDoAnexo(anx("a.mp3", "audio/mpeg", true)), "document");
+  assert.equal(tipoDoAnexo(anx("a.pdf", "application/pdf")), "document");
+});
+
+test("planoDeEnvio: o texto vira legenda do primeiro anexo que aceita; áudio não aceita; texto longo ou sem anexo vai antes", () => {
+  assert.deepEqual(planoDeEnvio(" oi ", []), [{ tipo: "texto", texto: "oi" }]);
+  assert.deepEqual(planoDeEnvio("", []), []);
+  const foto = anx("a.jpg", "image/jpeg"), voz = anx("v.mp3", "audio/mpeg"), pdf = anx("d.pdf", "application/pdf");
+  assert.deepEqual(planoDeEnvio("veja", [foto, pdf]), [{ tipo: "midia", anexo: foto, mediatype: "image", legenda: "veja" }, { tipo: "midia", anexo: pdf, mediatype: "document", legenda: "" }]);
+  assert.deepEqual(planoDeEnvio("veja", [voz]), [{ tipo: "texto", texto: "veja" }, { tipo: "audio", anexo: voz }]);
+  assert.deepEqual(planoDeEnvio("veja", [voz, foto]).map((p) => p.tipo), ["audio", "midia"]);
+  assert.equal((planoDeEnvio("veja", [voz, foto])[1] as any).legenda, "veja");
+  assert.deepEqual(planoDeEnvio("", [voz, foto]).map((p) => p.tipo), ["audio", "midia"]);
+  assert.deepEqual(planoDeEnvio("x".repeat(1001), [foto]).map((p) => p.tipo), ["texto", "midia"]);
+  assert.equal((planoDeEnvio("a", [foto])[0] as any).legenda, "a");
+});
+
+test("assinaturaEnvio: mesmo texto com arquivos diferentes não é duplicado", () => {
+  const a = assinaturaEnvio("oi", [{ nome: "a.jpg", tamanho: 1, documento: false }]);
+  assert.notEqual(a, assinaturaEnvio("oi", [{ nome: "b.jpg", tamanho: 1, documento: false }]));
+  assert.notEqual(a, assinaturaEnvio("oi", [{ nome: "a.jpg", tamanho: 1, documento: true }]));
+  assert.equal(assinaturaEnvio("oi", null), "oi");
+});

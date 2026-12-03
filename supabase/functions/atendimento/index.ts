@@ -9,8 +9,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.21.0";
 import { acessoLiberado, iguais } from "../_comum/acesso.ts";
 import { evo, instAviso, instBusiness } from "../_comum/evolution.ts";
 import {
-  agenciaDaEtiqueta, avisoAlerta, avisoRodada, casarCliente, chatCoberto, chatsDoDia, casarMencoes, duplicado, esperaAte, jidDeTelefone, norm, pausaAleatoria, resumoLote,
-  numerosInventados, validarAlerta, validarResolvido, validarSugestoes,
+  agenciaDaEtiqueta, assinaturaEnvio, avisoAlerta, avisoRodada, casarCliente, chatCoberto, chatsDoDia, casarMencoes, duplicado, esperaAte, jidDeTelefone, norm, pausaAleatoria, planoDeEnvio, resumoLote,
+  numerosInventados, validarAlerta, validarAnexos, validarResolvido, validarSugestoes, type Anexo, type Passo,
 } from "./regras.ts";
 
 const cors = {
@@ -185,10 +185,11 @@ async function cancelar(c: any): Promise<Response> {
   const sb = banco(), agora = new Date().toISOString();
   // Avulsa cancelada não vira sugestão pendente: é descartada (também evita o índice único de pendente).
   const { data: av, error: e1 } = await sb.from("atendimento_sugestoes")
-    .update({ estado: "descartada", atualizado_em: agora }).in("id", ids).eq("estado", "agendada").eq("motivo", "Mensagem avulsa").select("id");
+    .update({ estado: "descartada", atualizado_em: agora }).in("id", ids).eq("estado", "agendada").eq("motivo", "Mensagem avulsa").select("id, anexos");
   const { data, error } = await sb.from("atendimento_sugestoes")
     .update({ estado: "pendente", agendada_para: null, lote: null, atualizado_em: agora }).in("id", ids).eq("estado", "agendada").select("id");
   if (error || e1) return json(500, { ok: false, erro: (error ?? e1)!.message });
+  await liberarAnexos(sb, (av ?? []).flatMap((x: any) => x.anexos ?? []));
   return json(200, { ok: true, canceladas: (data?.length ?? 0) + (av?.length ?? 0) });
 }
 
@@ -196,7 +197,10 @@ async function cancelar(c: any): Promise<Response> {
 async function avulsa(c: any): Promise<Response> {
   const ids: string[] = Array.isArray(c.clientes) ? [...new Set<string>(c.clientes.filter((x: unknown) => typeof x === "string"))].slice(0, 100) : [];
   const texto = typeof c.texto === "string" ? c.texto.trim().slice(0, 4000) : "";
-  if (!ids.length || !texto) return json(400, { ok: false, erro: "Informe os clientes e o texto." });
+  const va = validarAnexos(c.anexos);
+  if (!va.ok) return json(400, { ok: false, erro: va.erro });
+  const anexos = va.valor;
+  if (!ids.length || (!texto && !anexos.length)) return json(400, { ok: false, erro: "Informe os clientes e o texto ou um arquivo." });
   const quando = c.quando == null ? new Date() : new Date(c.quando);
   if (Number.isNaN(quando.getTime())) return json(400, { ok: false, erro: "Data inválida." });
   const sb = banco();
@@ -213,14 +217,14 @@ async function avulsa(c: any): Promise<Response> {
     if (!d) { semDestino.push(k.nome); continue; }
     linhas.push({
       rodada: `avulsa-${dia}`, cliente: k.nome, cliente_id: k.id, agencia: k.agencia ?? "pessoais", etiqueta: etiquetaDe(k.agencia ?? ""),
-      chat_nome: d.nome, chat_tipo: d.tipo === "grupo" ? "grupo" : "privado", jid: d.jid, texto, texto_original: texto, motivo: "Mensagem avulsa",
+      chat_nome: d.nome, chat_tipo: d.tipo === "grupo" ? "grupo" : "privado", jid: d.jid, texto, texto_original: texto, anexos, motivo: "Mensagem avulsa",
       estado: "agendada", agendada_para: quando.toISOString(), lote,
     });
   }
   if (linhas.length) {
     const { error } = await sb.from("atendimento_sugestoes").insert(linhas);
     if (error) return json(500, { ok: false, erro: `Não consegui gravar: ${error.message}` });
-  }
+  } else await liberarAnexos(sb, anexos); // ninguém vai receber: o arquivo subido não serve mais
   return json(200, { ok: true, lote, agendadas: linhas.length, sem_destino: semDestino });
 }
 
@@ -263,6 +267,62 @@ async function melhorar(c: any): Promise<Response> {
   }
 }
 
+/** Chama a função r2 (arquivos no R2) com a chave interna. */
+async function r2(corpo: Record<string, unknown>): Promise<any> {
+  const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/r2`, { method: "POST", headers: { "Content-Type": "application/json", "x-cron-key": Deno.env.get("CRON_KEY") || "" }, body: JSON.stringify(corpo) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || `r2 respondeu ${r.status}`);
+  return j;
+}
+
+/** Apaga do R2 os arquivos que nenhuma mensagem ainda por sair (pendente, agendada, enviando, falhou) usa. Falha aqui só vai para o log. */
+async function liberarAnexos(sb: any, anexos: Anexo[]) {
+  try {
+    const livres: string[] = [];
+    for (const a of new Set(anexos.map((x) => x.chave))) {
+      const { count } = await sb.from("atendimento_sugestoes").select("id", { count: "exact", head: true })
+        .in("estado", ["pendente", "agendada", "enviando", "falhou"]).contains("anexos", [{ chave: a }]);
+      if (!count) livres.push(a);
+    }
+    if (livres.length) await r2({ acao: "apagar", chaves: livres });
+  } catch (e) { console.error("liberar anexos:", (e as Error).message); }
+}
+
+/** Baixa o arquivo e devolve em base64 (áudio é até 16 MB: acima disso o front manda como documento). */
+async function baixarBase64(url: string): Promise<string> {
+  const r = await fetch(url, { signal: AbortSignal.timeout(60_000) });
+  if (!r.ok) throw new Error(`R2 respondeu ${r.status} ao baixar o áudio`);
+  const b = new Uint8Array(await r.arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+const dorme = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const PRAZO_ENVIO_MS = 110_000;
+
+/** Um passo do plano de envio. Devolve null se saiu, ou o motivo da falha. */
+async function enviarPasso(p: Passo, jid: string, mentioned: string[]): Promise<string | null> {
+  const inst = instBusiness();
+  const mencoes = mentioned.length ? { mentioned: mentioned.map((j) => j.split("@")[0]) } : {};
+  try {
+    if (p.tipo === "texto") {
+      const r = await evo(inst, "/message/sendText/{i}", { method: "POST", body: JSON.stringify({ number: jid, text: p.texto, ...mencoes }), signal: AbortSignal.timeout(PRAZO_ENVIO_MS) });
+      return r.ok ? null : `Evolution ${r.status}: ${(await r.text()).slice(0, 200)}`;
+    }
+    const { url } = await r2({ acao: "ler", chave: p.anexo.chave });
+    const corpo = p.tipo === "audio"
+      // Voz gravada: a Evolution converte para ogg/opus. Vai em base64 porque ela confere o link com HEAD e o link assinado do R2 só aceita GET (403).
+      ? { caminho: "/message/sendWhatsAppAudio/{i}", dados: { number: jid, audio: await baixarBase64(url), encoding: true } }
+      : { caminho: "/message/sendMedia/{i}", dados: { number: jid, mediatype: p.mediatype, mimetype: p.anexo.mime, fileName: p.anexo.nome, media: url, ...(p.legenda ? { caption: p.legenda } : {}), ...mencoes } };
+    const r = await evo(inst, corpo.caminho, { method: "POST", body: JSON.stringify(corpo.dados), signal: AbortSignal.timeout(PRAZO_ENVIO_MS) });
+    return r.ok ? null : `Evolution ${r.status} em ${p.anexo.nome}: ${(await r.text()).slice(0, 200)}`;
+  } catch (e: any) {
+    const prazo = e?.name === "TimeoutError" || e?.name === "AbortError";
+    return prazo ? "a Evolution demorou demais: confira no WhatsApp antes de reenviar" : String(e?.message || e).slice(0, 300);
+  }
+}
+
 async function participantes(jid: string): Promise<{ jid: string; nome: string }[]> {
   const inst = instBusiness();
   const r = await evo(inst, `/group/participants/{i}?groupJid=${encodeURIComponent(jid)}`);
@@ -286,9 +346,10 @@ async function participantes(jid: string): Promise<{ jid: string; nome: string }
 async function enviarUma(sb: any, s: any): Promise<{ estado: "enviada" | "falhou"; erro?: string; aviso_mencao?: string | null }> {
   if (!s.jid) return { estado: "falhou", erro: "sem destino: escolha o grupo no cartão" };
   if (Deno.env.get("ATENDIMENTO_LIBERADO") !== "sim" && !lista("ENVIO_TESTE_JIDS").includes(s.jid)) return { estado: "falhou", erro: "trava de teste: destino não liberado" };
-  const { data: enviadas } = await sb.from("atendimento_sugestoes").select("jid, texto, enviada_em").eq("estado", "enviada").eq("jid", s.jid)
+  const anexos: Anexo[] = Array.isArray(s.anexos) ? s.anexos : [];
+  const { data: enviadas } = await sb.from("atendimento_sugestoes").select("jid, texto, anexos, enviada_em").eq("estado", "enviada").eq("jid", s.jid)
     .gte("enviada_em", new Date(Date.now() - 24 * 3600e3).toISOString());
-  if (duplicado(enviadas ?? [], s.jid, s.texto, Date.now())) return { estado: "falhou", erro: "duplicado: o mesmo texto já foi enviado a este chat nas últimas 24 h" };
+  if (duplicado((enviadas ?? []).map((e: any) => ({ ...e, texto: assinaturaEnvio(e.texto, e.anexos) })), s.jid, assinaturaEnvio(s.texto, anexos), Date.now())) return { estado: "falhou", erro: "duplicado: o mesmo texto já foi enviado a este chat nas últimas 24 h" };
   let texto: string = s.texto, mentioned: string[] = [], aviso: string | null = null;
   if (s.chat_tipo === "grupo" && texto.includes("@")) {
     try {
@@ -297,16 +358,17 @@ async function enviarUma(sb: any, s: any): Promise<{ estado: "enviada" | "falhou
       if (m.sem.length) aviso = `menção sem correspondência: ${m.sem.join(", ")}`;
     } catch (e: any) { aviso = `menções não verificadas (${String(e?.message || e).slice(0, 80)})`; }
   }
-  try {
-    const r = await evo(instBusiness(), "/message/sendText/{i}", { method: "POST", body: JSON.stringify({ number: s.jid, text: texto, ...(mentioned.length ? { mentioned: mentioned.map((j) => j.split("@")[0]) } : {}) }) });
-    if (!r.ok) return { estado: "falhou", erro: `Evolution ${r.status}: ${(await r.text()).slice(0, 200)}`, aviso_mencao: aviso };
-    return { estado: "enviada", aviso_mencao: aviso };
-  } catch (e: any) { return { estado: "falhou", erro: String(e?.message || e).slice(0, 300), aviso_mencao: aviso }; }
+  const passos = planoDeEnvio(texto, anexos);
+  if (!passos.length) return { estado: "falhou", erro: "mensagem vazia", aviso_mencao: aviso };
+  for (let i = 0; i < passos.length; i++) {
+    if (i) await dorme(2000); // mantém a ordem no WhatsApp
+    const falha = await enviarPasso(passos[i], s.jid, mentioned);
+    if (falha) return { estado: "falhou", erro: i ? `saiu ${i} de ${passos.length}, depois falhou (confira no WhatsApp antes de reenviar): ${falha}` : falha, aviso_mencao: aviso };
+  }
+  return { estado: "enviada", aviso_mencao: aviso };
 }
 
 const JANELA_MS = 100_000; // cada execução trabalha até ~100 s; a próxima (1 min depois) continua de onde parou
-const dorme = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 async function tick(): Promise<Response> {
   const sb = banco();
   const agora = () => new Date().toISOString();
@@ -330,6 +392,7 @@ async function tick(): Promise<Response> {
       const r = await enviarUma(sb, s);
       await sb.from("atendimento_sugestoes").update({ estado: r.estado, erro: r.erro ?? null, aviso_mencao: r.aviso_mencao ?? null, enviada_em: r.estado === "enviada" ? agora() : null, enviando_ate: null, atualizado_em: agora() }).eq("id", s.id);
       r.estado === "enviada" ? enviadas++ : falhas++;
+      if (r.estado === "enviada" && s.anexos?.length) await liberarAnexos(sb, s.anexos);
       proximoEm = new Date(Date.now() + pausaAleatoria()).toISOString();
       await sb.from("atendimento_fila").update({ proximo_em: proximoEm }).eq("id", 1);
       await fecharLote(sb, s.lote);

@@ -7,11 +7,13 @@ const t = (nome: string) => supabase.from(nome as any) as any;
 const ok = ({ error }: { error: { message: string } | null }) => { if (error) throw new Error(error.message); };
 
 export type EstadoSug = "pendente" | "agendada" | "enviando" | "enviada" | "descartada" | "falhou" | "substituida";
+/** Arquivo no R2 (módulo "atendimento") que acompanha a mensagem. `documento`: sai como arquivo, não como foto, vídeo ou áudio. */
+export interface Anexo { chave: string; nome: string; mime: string; tamanho: number; documento: boolean }
 export interface Sugestao {
   id: string; rodada: string; cliente: string; cliente_id?: string | null; agencia: string; etiqueta: "effect" | "pessoal" | "spike" | "alt";
   chat_nome: string; chat_tipo: "grupo" | "privado"; telefone: string | null; jid: string | null;
   texto: string; texto_original: string; texto_antes_ia: string | null; motivo: string; estado: EstadoSug;
-  erro: string | null; aviso_mencao: string | null; agendada_para: string | null; lote: string | null; enviada_em: string | null; criado_em: string;
+  anexos?: Anexo[]; erro: string | null; aviso_mencao: string | null; agendada_para: string | null; lote: string | null; enviada_em: string | null; criado_em: string;
 }
 export interface Alerta {
   id: string; tipo: "sem_resposta" | "privado" | "pedido_spike" | "pedido_alt"; cliente: string; etiqueta: string;
@@ -71,8 +73,8 @@ export async function melhorarTextoSolto(texto: string, pedido?: string): Promis
   return j.texto as string;
 }
 /** Mensagem avulsa para o destino ligado a cada cliente. quando=null envia já. */
-export async function enviarAvulsa(clientes: string[], texto: string, quando: Date | null): Promise<{ agendadas: number; sem_destino: string[] }> {
-  const j = await chamarFuncao("atendimento", JSON.stringify({ acao: "avulsa", clientes, texto, quando: quando ? quando.toISOString() : null }), "application/json", "Não foi possível enviar.");
+export async function enviarAvulsa(clientes: string[], texto: string, quando: Date | null, anexos: Anexo[] = []): Promise<{ agendadas: number; sem_destino: string[] }> {
+  const j = await chamarFuncao("atendimento", JSON.stringify({ acao: "avulsa", clientes, texto, anexos, quando: quando ? quando.toISOString() : null }), "application/json", "Não foi possível enviar.");
   return { agendadas: j.agendadas as number, sem_destino: (j.sem_destino ?? []) as string[] };
 }
 

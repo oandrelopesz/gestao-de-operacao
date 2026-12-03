@@ -10,6 +10,7 @@ export const MODULOS_R2 = {
   instagram: "instagram",
   central: "central",
   cursos: "cursos",
+  atendimento: "atendimento",
 } as const;
 export type ModuloR2 = keyof typeof MODULOS_R2;
 

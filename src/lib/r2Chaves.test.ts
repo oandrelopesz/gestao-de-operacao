@@ -5,7 +5,7 @@ import { MODULOS_R2, arquivoDaImagemNota, caminhoValido, chaveR2, urlFixaR2, url
 const SB = "https://abc.supabase.co";
 
 test("MODULOS_R2 liga cada módulo ao bucket antigo do Supabase", () => {
-  assert.deepEqual(MODULOS_R2, { arquivos: "pdfs", notas: "notas", fluxogramas: "fluxogramas", instagram: "instagram", central: "central", cursos: "cursos" });
+  assert.deepEqual(MODULOS_R2, { arquivos: "pdfs", notas: "notas", fluxogramas: "fluxogramas", instagram: "instagram", central: "central", cursos: "cursos", atendimento: "atendimento" });
 });
 
 test("urlFixaR2 monta o endereço fixo com a chave codificada", () => {

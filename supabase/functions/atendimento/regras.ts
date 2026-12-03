@@ -157,3 +157,64 @@ export function numerosInventados(material: string, saida: string): string[] {
   const orig = new Set(numerosDoTexto(material));
   return numerosDoTexto(saida).filter((n) => !orig.has(n));
 }
+
+// ---------------------------------------------------------------- anexos (fotos, vídeos, áudios, documentos)
+/** Arquivo guardado no R2 (módulo "atendimento") que acompanha a mensagem. `documento`: manda como arquivo, sem virar foto, vídeo ou áudio. */
+export interface Anexo { chave: string; nome: string; mime: string; tamanho: number; documento: boolean }
+export const MAX_ANEXOS = 10;
+export const MAX_ANEXO_BYTES = 100 * 1024 * 1024;
+/** Acima disso o WhatsApp costuma recusar foto, vídeo e áudio normais; como documento passa. */
+export const LIMITE_MIDIA_BYTES = 16 * 1024 * 1024;
+export const LEGENDA_MAX = 1000;
+const CHAVE_ANEXO = /^atendimento\/[A-Za-z0-9._-]{1,150}$/;
+
+export function validarAnexos(v: unknown): Validado<Anexo[]> {
+  if (v == null) return { ok: true, valor: [] };
+  if (!Array.isArray(v)) return falha("anexos deve ser uma lista");
+  if (v.length > MAX_ANEXOS) return falha(`anexos: máximo ${MAX_ANEXOS} por mensagem`);
+  const r: Anexo[] = [];
+  for (let i = 0; i < v.length; i++) {
+    const a = v[i], p = `anexos[${i}]`;
+    const chave = txt(a?.chave);
+    if (!CHAVE_ANEXO.test(chave) || chave.includes("..")) return falha(`${p}.chave inválida`);
+    const nome = txt(a?.nome).replace(/[\/]/g, "_").slice(0, 200) || "arquivo";
+    const mime = /^[\w.+-]+\/[\w.+-]+$/.test(txt(a?.mime)) ? txt(a.mime).toLowerCase() : "application/octet-stream";
+    const tamanho = Number(a?.tamanho);
+    if (!Number.isFinite(tamanho) || tamanho < 0 || tamanho > MAX_ANEXO_BYTES) return falha(`${p}.tamanho passa de 100 MB`);
+    r.push({ chave, nome, mime, tamanho, documento: a?.documento === true });
+  }
+  return { ok: true, valor: r };
+}
+
+export type TipoEnvio = "image" | "video" | "audio" | "document";
+const IMAGENS = ["image/jpeg", "image/png", "image/webp"];
+/** Como o arquivo sai no WhatsApp. Só vira foto o que o WhatsApp desenha como foto (jpeg, png, webp); o resto de imagem sai como documento. */
+export function tipoDoAnexo(a: Pick<Anexo, "mime" | "documento">): TipoEnvio {
+  if (a.documento) return "document";
+  if (IMAGENS.includes(a.mime)) return "image";
+  if (a.mime.startsWith("video/")) return "video";
+  if (a.mime.startsWith("audio/")) return "audio";
+  return "document";
+}
+
+export type Passo =
+  | { tipo: "texto"; texto: string }
+  | { tipo: "audio"; anexo: Anexo }
+  | { tipo: "midia"; anexo: Anexo; mediatype: "image" | "video" | "document"; legenda: string };
+/** Ordem de envio: cada anexo é uma mensagem. O texto vai de legenda do primeiro anexo que aceita legenda (áudio não aceita); sem esse anexo, ou se for longo demais, vai antes, em mensagem própria. */
+export function planoDeEnvio(texto: string, anexos: Anexo[]): Passo[] {
+  const t = texto.trim();
+  const passos: Passo[] = anexos.map((anexo) => {
+    const tipo = tipoDoAnexo(anexo);
+    return tipo === "audio" ? { tipo: "audio", anexo } : { tipo: "midia", anexo, mediatype: tipo, legenda: "" };
+  });
+  if (!t) return passos;
+  const i = passos.findIndex((p) => p.tipo === "midia");
+  if (i >= 0 && t.length <= LEGENDA_MAX) (passos[i] as Extract<Passo, { tipo: "midia" }>).legenda = t;
+  else passos.unshift({ tipo: "texto", texto: t });
+  return passos;
+}
+
+/** Texto + arquivos que identificam a mensagem para o bloqueio de duplicado (mesma foto com a mesma legenda no mesmo chat em 24 h). */
+export const assinaturaEnvio = (texto: string, anexos: Pick<Anexo, "nome" | "tamanho" | "documento">[] | null | undefined) =>
+  `${texto}${(anexos ?? []).map((a) => `\n[anexo] ${a.nome} ${a.tamanho} ${a.documento ? "doc" : ""}`).join("")}`;
