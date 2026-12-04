@@ -8,8 +8,9 @@ import { agenciaBadgeStyle } from "@/lib/agencias";
 import { cn } from "@/lib/utils";
 import { addDias, segundaDe } from "@/lib/relatoriosPeriodo";
 import { quando } from "@/components/relatorios/DetalheCliente";
+import { SequenciaCliente } from "@/components/relatorios/SequenciaCliente";
 import { SequenciaEnvio } from "@/components/relatorios/SequenciaEnvio";
-import { agendarEnvio, cancelarAgendamento, clientesComDestino, enviarRelatorios, listarAgendamentos, listarSemanas, resultadoEnvio, resumosComFalha, type AgendamentoEnvio, type ClienteRel, type GeradoRel } from "@/lib/relatoriosApi";
+import { agendarEnvio, cancelarAgendamento, clientesComDestino, enviarRelatorios, listarAgendamentos, listarSemanas, modosSequencia, resultadoEnvio, resumosComFalha, type AgendamentoEnvio, type ClienteRel, type GeradoRel, type ModoSequencia } from "@/lib/relatoriosApi";
 
 // Pula o cabeçalho (título, datas, plataforma) e mostra o começo dos números.
 const previa = (t: string) => t.split(/^[^\p{L}\p{N}\s]{5,}\s*$/mu)[1]?.trim() || t;
@@ -32,6 +33,10 @@ export function EnvioRelatorios({ clientes, gerados, agencias, agLabel, hexDe }:
   const [sequencia, setSequencia] = useEstadoF5("envioSequencia", false);
   const [comDestino, setComDestino] = useState<Set<string> | null>(null);
   useEffect(() => { void clientesComDestino().then(setComDestino).catch(() => setComDestino(null)); }, []);
+  const [modos, setModos] = useState<Map<string, ModoSequencia>>(new Map());
+  const carregarModos = () => { void modosSequencia().then(setModos).catch(() => setModos(new Map())); };
+  useEffect(carregarModos, []);
+  const rotuloModo = (id: string) => ({ agencia: "mensagens da agência", propria: "mensagens próprias", nenhuma: "só o relatório" })[modos.get(id) ?? "agencia"];
 
   const [agendando, setAgendando] = useState(false);
   const [agendados, setAgendados] = useState<AgendamentoEnvio[]>([]);
@@ -56,7 +61,7 @@ export function EnvioRelatorios({ clientes, gerados, agencias, agLabel, hexDe }:
 
   const [enviando, setEnviando] = useState<Set<string>>(new Set());
 
-  // Dispara o envio e acompanha o log até todos terem resultado (máx. 6 min).
+  // Dispara o envio e acompanha o log até todos terem resultado (máx. 13 min, o lote do servidor leva até 10).
   const enviar = async (ids: string[]) => {
     const novos = ids.filter((i) => !enviando.has(i));
     if (!novos.length) return;
@@ -67,7 +72,7 @@ export function EnvioRelatorios({ clientes, gerados, agencias, agLabel, hexDe }:
     toast.info(`Enviando ${novos.length} ${novos.length === 1 ? "relatório" : "relatórios"}...`);
     const nome = (id: string) => clientes.find((c) => c.id === id)?.nome ?? id;
     let falta = [...novos];
-    for (let i = 0; i < 90 && falta.length; i++) {
+    for (let i = 0; i < 195 && falta.length; i++) {
       await new Promise((r) => setTimeout(r, 4000));
       const res = await resultadoEnvio(falta, desde).catch(() => ({}) as Record<string, { status: string; erro: string | null }>);
       for (const id of Object.keys(res)) {
@@ -145,7 +150,7 @@ export function EnvioRelatorios({ clientes, gerados, agencias, agLabel, hexDe }:
               </div>
               <p className="line-clamp-5 whitespace-pre-line text-xs text-muted-foreground">{previa(g.texto)}</p>
               <div className="mt-auto flex items-center justify-between gap-2 text-[10px] text-muted-foreground">
-                <span>gerado {quando(g.criado_em)}</span>
+                <span>gerado {quando(g.criado_em)} · {rotuloModo(c.id)}</span>
                 {comDestino && !comDestino.has(c.id) && <span className="rounded border border-amber-500/40 px-1.5 text-amber-600 dark:text-amber-400" title="Escolha o grupo em Configurações do cliente">Sem grupo</span>}
               </div>
             </div>
@@ -156,7 +161,7 @@ export function EnvioRelatorios({ clientes, gerados, agencias, agLabel, hexDe }:
       <SequenciaEnvio aberto={sequencia} onFechar={() => setSequencia(false)} clientes={clientes} agencias={agencias} agLabel={agLabel} agenciaInicial={agencia} />
 
       <Dialog open={!!aberto} onOpenChange={(v) => { if (!v) setAberto(null); }}>
-        <DialogContent className="max-h-[85vh] max-w-2xl overflow-hidden">
+        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
           {aberto && gerados[aberto.id] && (
             <>
               <DialogHeader>
@@ -165,7 +170,8 @@ export function EnvioRelatorios({ clientes, gerados, agencias, agLabel, hexDe }:
                   <span className="rounded border px-1.5 text-[10px] font-normal" style={agenciaBadgeStyle(hexDe(agLabel(aberto)))}>{agLabel(aberto)}</span>
                 </DialogTitle>
               </DialogHeader>
-              <pre className="max-h-[50vh] overflow-y-auto whitespace-pre-wrap rounded-md border bg-muted/40 p-3 font-sans text-sm">{gerados[aberto.id].texto}</pre>
+              <pre className="max-h-[40vh] overflow-y-auto whitespace-pre-wrap rounded-md border bg-muted/40 p-3 font-sans text-sm">{gerados[aberto.id].texto}</pre>
+              <SequenciaCliente key={aberto.id} clienteId={aberto.id} agencia={agLabel(aberto)} modoInicial={modos.get(aberto.id) ?? "agencia"} temDestino={!!comDestino?.has(aberto.id)} onSalvo={carregarModos} />
               <div className="flex flex-wrap items-center gap-2">
                 <Button variant="outline" onClick={() => void copiar(gerados[aberto.id].texto)}>
                   {copiado ? <Check className="mr-1.5 h-4 w-4" /> : <Copy className="mr-1.5 h-4 w-4" />}{copiado ? "Copiado" : "Copiar"}

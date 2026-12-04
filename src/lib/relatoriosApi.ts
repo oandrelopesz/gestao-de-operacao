@@ -406,3 +406,30 @@ export async function agendarEnvio(quando: string, clientes: string[]): Promise<
 export async function cancelarAgendamento(id: string): Promise<void> {
   ok(await t("relatorios_envio_agendamentos").update({ estado: "cancelado" }).eq("id", id).eq("estado", "agendado"));
 }
+
+/* ---------- Envio: sequência de cada cliente (da agência, própria ou nenhuma) ---------- */
+export type ModoSequencia = "agencia" | "propria" | "nenhuma";
+
+/** Modo de cada cliente que tem destino. Quem não aparece usa a da agência. */
+export async function modosSequencia(): Promise<Map<string, ModoSequencia>> {
+  const { data, error } = await t("relatorios_envio_destinos").select("cliente_id, sequencia_modo");
+  if (error) throw error;
+  return new Map((data ?? []).map((x: { cliente_id: string; sequencia_modo: ModoSequencia | null }) => [x.cliente_id, x.sequencia_modo ?? "agencia"]));
+}
+
+/** Sequência própria do cliente; null se não tiver. */
+export async function sequenciaDoCliente(clienteId: string): Promise<BlocoEnvio[] | null> {
+  const { data, error } = await t("relatorios_envio_sequencias").select("blocos").eq("cliente_id", clienteId).maybeSingle();
+  if (error) throw error;
+  return data ? normalizarBlocos(data.blocos) : null;
+}
+
+/** Troca o modo do cliente (precisa ter destino); em "propria" grava os blocos dele. */
+export async function salvarSequenciaCliente(clienteId: string, modo: ModoSequencia, blocos: BlocoEnvio[]): Promise<void> {
+  if (modo === "propria") {
+    const b = normalizarBlocos(blocos);
+    ok(await t("relatorios_envio_sequencias").delete().eq("cliente_id", clienteId));
+    ok(await t("relatorios_envio_sequencias").insert({ cliente_id: clienteId, blocos: b }));
+  }
+  ok(await t("relatorios_envio_destinos").update({ sequencia_modo: modo }).eq("cliente_id", clienteId));
+}

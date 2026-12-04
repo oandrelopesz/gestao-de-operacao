@@ -69,11 +69,12 @@ async function mandar(jid: string, m: MensagemEnvio) {
 
 // Cadência (André): dentro do destino, a abertura sai e o relatório vem de 1 a 5 s depois (sorteio). Entre destinos a
 // pausa é maior, também sorteada: média = folga que sobra / destinos (teto de 30 s), cada pausa de 60% a 140% dela.
-// O lote inteiro termina em até 10 min no pior caso. A edge function morre perto de 400 s, então cada execução
-// trabalha até ~300 s e chama a si mesma (x-cron-key) com os clientes que faltam, mantendo o mesmo prazo final.
+// O lote inteiro termina em até 10 min no pior caso. A edge function é morta em 150 s (limite de relógio do plano; em
+// 04/12/2026 um lote de 13 morreu no 5º cliente por isso). Então cada execução trabalha até ~90 s e chama a si mesma
+// (x-cron-key) com os clientes que faltam, mantendo o mesmo prazo final.
 const LIMITE_TOTAL_MS = 10 * 60_000;
 const MARGEM_MS = 60_000;        // rede, upload de imagem e logs
-const FATIA_MS = 300_000;        // tempo máximo de cada execução antes de passar a vez
+const FATIA_MS = 90_000;         // tempo máximo de cada execução antes de passar a vez (a pausa entre destinos conta)
 const INTRA_MIN_MS = 1000, INTRA_MAX_MS = 5000;
 const ENTRE_MEDIA_MAX_MS = 30_000;
 const pausaIntra = () => dorme(INTRA_MIN_MS + Math.random() * (INTRA_MAX_MS - INTRA_MIN_MS));
@@ -124,14 +125,7 @@ async function enviar(ids: string[], origem: string, forcado: string | null, fim
       for (const [j2, g2] of fila.slice(k)) for (const id of g2.clientes) await log(id, j2, "falhou", "passou do limite de 10 min do lote");
       return;
     }
-    if (k && Date.now() - inicioFatia > FATIA_MS) {
-      const resto = fila.slice(k).flatMap(([, g2]) => g2.clientes);
-      await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/relatorios-envio`, {
-        method: "POST", headers: { "Content-Type": "application/json", "x-cron-key": Deno.env.get("CRON_KEY") || "" },
-        body: JSON.stringify({ acao: "enviar", clientes: resto, origem, destino_teste: forcado, fim_ms: fimMs }),
-      }).catch(() => null);
-      return;
-    }
+    if (k && Date.now() - inicioFatia > FATIA_MS) { await passarAVez(fila.slice(k), origem, forcado, fimMs, log); return; }
     try {
       const msgs = montarMensagens(g.blocos, g.relatorios);
       for (let i = 0; i < msgs.length; i++) { if (i) await pausaIntra(); await mandar(jid, msgs[i]); }
@@ -139,8 +133,30 @@ async function enviar(ids: string[], origem: string, forcado: string | null, fim
     } catch (e: any) {
       for (const id of g.clientes) await log(id, jid, "falhou", String(e?.message || e).slice(0, 300));
     }
-    if (k < fila.length - 1) await dorme(mediaEntre * (0.6 + Math.random() * 0.8));
+    if (k < fila.length - 1) {
+      const pausa = mediaEntre * (0.6 + Math.random() * 0.8);
+      // a pausa não pode estourar a fatia: passa a vez antes de dormir
+      if (Date.now() - inicioFatia + pausa > FATIA_MS) { await passarAVez(fila.slice(k + 1), origem, forcado, fimMs, log); return; }
+      await dorme(pausa);
+    }
   }
+}
+
+// Chama a própria função com os clientes que faltam (nova execução, novo relógio de 150 s). Se a chamada falhar,
+// registra "falhou" para cada um em vez de deixar o lote sumir sem aviso.
+async function passarAVez(resto: [string, { clientes: string[] }][], origem: string, forcado: string | null, fimMs: number, log: (id: string, jid: string | null, st: string, erro?: string) => Promise<void>) {
+  const ids = resto.flatMap(([, g]) => g.clientes);
+  let erro = "";
+  for (let t = 0; t < 3; t++) {
+    const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/relatorios-envio`, {
+      method: "POST", headers: { "Content-Type": "application/json", "x-cron-key": Deno.env.get("CRON_KEY") || "" },
+      body: JSON.stringify({ acao: "enviar", clientes: ids, origem, destino_teste: forcado, fim_ms: fimMs }),
+    }).catch((e) => e);
+    if (r instanceof Response && r.ok) return;
+    erro = r instanceof Response ? `HTTP ${r.status}` : String(r?.message || r);
+    await dorme(2000);
+  }
+  for (const [j, g] of resto) for (const id of g.clientes) await log(id, j, "falhou", `não passou para a próxima parte do lote (${erro})`);
 }
 
 // Agendamento: gera o relatório de cada cliente no servidor (5 por vez), grava em relatorios_gerados e dispara o envio.
