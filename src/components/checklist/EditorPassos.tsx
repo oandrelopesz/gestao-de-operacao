@@ -18,7 +18,7 @@ function CampoPasso({ passo, padroes, onMudar }: { passo: Passo; padroes: PassoP
   const escolher = (p: PassoPadrao | undefined) => { if (p) onMudar({ texto: p.texto, drive: p.drive }); setAberto(false); };
   return (
     <div className="relative flex-1">
-      <Textarea rows={1} className="min-h-10 resize-y" placeholder="Digite ou escolha um passo padrão" aria-label="Passo"
+      <Textarea rows={1} className="min-h-10 resize-y field-sizing-content" placeholder="Digite ou escolha um passo padrão" aria-label="Passo"
         role="combobox" aria-expanded={mostrar} aria-controls={id} aria-autocomplete="list"
         aria-activedescendant={mostrar ? `${id}-${ativo}` : undefined}
         value={passo.texto}
@@ -74,7 +74,7 @@ export function EditorPassos({ titulo, parte, passos, onMudar, padroes, onPadroe
       <p className="text-sm font-semibold">{titulo}</p>
       {daParte.map((p, i) => (
         <div key={p.id} className={cn("space-y-2 rounded-lg border p-2", p.concluido && "border-emerald-500/40 bg-emerald-500/5")}>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+          <div className="flex flex-col gap-2">
             <CampoPasso passo={p} padroes={padroes} onMudar={(m) => mudar(p.id, m)} />
             <div className="flex flex-wrap items-center gap-1">
               {modo === "checklist" && (
