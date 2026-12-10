@@ -23,7 +23,9 @@ export function ChecklistCliente({ cliente, salvo, templates, padroes, onMudou, 
 }) {
   const { label } = useAgencias();
   const [aguia, setAguia] = useState(salvo?.aguia ?? true);
-  const [tNossa, setTNossa] = useState(salvo?.titulo_nossa ?? tituloEquipe(cliente.agencia, label(cliente.agencia)));
+  // null = automático: recalcula quando as agências terminam de carregar (antes disso label() devolve o id cru, "effect")
+  const [tNossaDigitado, setTNossa] = useState<string | null>(salvo?.titulo_nossa ?? null);
+  const tNossa = tNossaDigitado ?? tituloEquipe(cliente.agencia, label(cliente.agencia));
   const [tCliente, setTCliente] = useState(salvo?.titulo_cliente ?? tituloCliente(cliente.nome));
   const [passos, setPassos] = useState<Passo[]>(salvo?.passos ?? []);
   const [destino, setDestino] = useState<Destino | null>(null);

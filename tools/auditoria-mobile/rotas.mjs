@@ -3,7 +3,7 @@ export const ROTAS = ["/", "/agenda", "/onboarding", "/roadmap", "/ideias", "/ac
   "/crm", "/dados-internos", "/financeiro", "/cursos", "/livros", "/habilidades", "/ver-depois", "/transcritor", "/swipe", "/links",
   "/notas", "/arquivos", "/fluxogramas", "/taxas", "/dashboard", "/admin"];
 
-export const nomeDaRota = (rota) => (rota === "/" ? "demandas" : rota.slice(1));
+export const nomeDaRota = (rota) => (rota === "/" ? "demandas" : rota.slice(1).replace(/[?=&:*"<>|]/g, "-"));
 export const CHROME = "C:/Program Files/Google/Chrome/Application/chrome.exe";
 
 const SEM_ANIMACAO = `*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}`;

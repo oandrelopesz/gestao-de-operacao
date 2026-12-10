@@ -74,7 +74,7 @@ function ChecklistPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-start gap-3">
         <span className="mt-0.5 hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary sm:flex"><ListChecks size={20} /></span>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-64">
           <h1 className="text-2xl font-bold tracking-tight">Checklist de próximos passos</h1>
           <p className="text-sm text-muted-foreground">Para clientes em onboarding: monta, copia ou envia no grupo e atualiza depois</p>
         </div>
