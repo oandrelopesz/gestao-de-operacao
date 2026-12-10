@@ -62,7 +62,11 @@ function ChecklistPage() {
     ? clientes.find((c) => c.id === cliente) ?? (salvo?.cliente ? { id: cliente, nome: salvo.cliente.nome, agencia: salvo.cliente.agencia } : null)
     : null;
 
+  // Excluir pede um segundo clique (mesmo padrão de templates e passos padrão).
+  const [apagando, setApagando] = useState<string | null>(null);
   const apagar = async (c: ChecklistSalvo) => {
+    if (apagando !== c.id) { setApagando(c.id); return; }
+    setApagando(null);
     try { await excluirChecklist(c.id); toast.success("Checklist excluído"); void carregar(); } catch (e) { toast.error((e as Error).message); }
   };
 
@@ -77,11 +81,16 @@ function ChecklistPage() {
         <BotaoSincronizarGrupos />
       </div>
 
+      {cliente && !aberto && (
+        <p className="text-sm text-muted-foreground" role="status">
+          {carregando ? "Carregando o cliente..." : "Este cliente não está em onboarding e não tem checklist salvo."}
+        </p>
+      )}
       {aberto ? (
         <ChecklistCliente key={aberto.id} cliente={aberto} salvo={salvo} templates={templates} padroes={padroes} onMudou={() => void carregar()} onFechar={() => ir(abaAtual)} />
       ) : (
         <Tabs value={abaAtual} onValueChange={(v) => ir(v as Aba)}>
-          <TabsList>
+          <TabsList className="h-auto flex-wrap justify-start">
             <TabsTrigger value="onboarding">Em onboarding{clientes.length ? ` (${clientes.length})` : ""}</TabsTrigger>
             <TabsTrigger value="enviados">Enviados{checklists.length ? ` (${checklists.length})` : ""}</TabsTrigger>
             <TabsTrigger value="templates">Templates</TabsTrigger>
@@ -114,7 +123,9 @@ function ChecklistPage() {
                     {progresso(c)} · {c.enviado_em ? `enviado ${dataCurta(c.enviado_em)}` : "não enviado"} · sai em {diasRestantes(c.atualizado_em)} dias
                   </span>
                 </button>
-                <Button variant="ghost" size="icon" aria-label="Excluir checklist" onClick={() => void apagar(c)}><Trash2 className="h-4 w-4" /></Button>
+                {apagando === c.id
+                  ? <Button variant="destructive" size="sm" onClick={() => void apagar(c)} onBlur={() => setApagando(null)} autoFocus>Confirmar exclusão</Button>
+                  : <Button variant="ghost" size="icon" aria-label="Excluir checklist" onClick={() => void apagar(c)}><Trash2 className="h-4 w-4" /></Button>}
               </CardContent></Card>
             ))}
           </TabsContent>
