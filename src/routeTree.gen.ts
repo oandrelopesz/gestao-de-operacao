@@ -44,6 +44,7 @@ import { Route as AuthenticatedCrmRouteImport } from './routes/_authenticated/cr
 import { Route as AuthenticatedConteudoRouteImport } from './routes/_authenticated/conteudo'
 import { Route as AuthenticatedClientesRouteImport } from './routes/_authenticated/clientes'
 import { Route as AuthenticatedChurnRouteImport } from './routes/_authenticated/churn'
+import { Route as AuthenticatedChecklistRouteImport } from './routes/_authenticated/checklist'
 import { Route as AuthenticatedCentralRouteImport } from './routes/_authenticated/central'
 import { Route as AuthenticatedAtendimentoRouteImport } from './routes/_authenticated/atendimento'
 import { Route as AuthenticatedArquivosRouteImport } from './routes/_authenticated/arquivos'
@@ -233,6 +234,11 @@ const AuthenticatedChurnRoute = AuthenticatedChurnRouteImport.update({
   path: '/churn',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedChecklistRoute = AuthenticatedChecklistRouteImport.update({
+  id: '/checklist',
+  path: '/checklist',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedCentralRoute = AuthenticatedCentralRouteImport.update({
   id: '/central',
   path: '/central',
@@ -303,6 +309,7 @@ export interface FileRoutesByFullPath {
   '/arquivos': typeof AuthenticatedArquivosRoute
   '/atendimento': typeof AuthenticatedAtendimentoRoute
   '/central': typeof AuthenticatedCentralRoute
+  '/checklist': typeof AuthenticatedChecklistRoute
   '/churn': typeof AuthenticatedChurnRoute
   '/clientes': typeof AuthenticatedClientesRoute
   '/conteudo': typeof AuthenticatedConteudoRoute
@@ -349,6 +356,7 @@ export interface FileRoutesByTo {
   '/arquivos': typeof AuthenticatedArquivosRoute
   '/atendimento': typeof AuthenticatedAtendimentoRoute
   '/central': typeof AuthenticatedCentralRoute
+  '/checklist': typeof AuthenticatedChecklistRoute
   '/churn': typeof AuthenticatedChurnRoute
   '/clientes': typeof AuthenticatedClientesRoute
   '/conteudo': typeof AuthenticatedConteudoRoute
@@ -398,6 +406,7 @@ export interface FileRoutesById {
   '/_authenticated/arquivos': typeof AuthenticatedArquivosRoute
   '/_authenticated/atendimento': typeof AuthenticatedAtendimentoRoute
   '/_authenticated/central': typeof AuthenticatedCentralRoute
+  '/_authenticated/checklist': typeof AuthenticatedChecklistRoute
   '/_authenticated/churn': typeof AuthenticatedChurnRoute
   '/_authenticated/clientes': typeof AuthenticatedClientesRoute
   '/_authenticated/conteudo': typeof AuthenticatedConteudoRoute
@@ -448,6 +457,7 @@ export interface FileRouteTypes {
     | '/arquivos'
     | '/atendimento'
     | '/central'
+    | '/checklist'
     | '/churn'
     | '/clientes'
     | '/conteudo'
@@ -494,6 +504,7 @@ export interface FileRouteTypes {
     | '/arquivos'
     | '/atendimento'
     | '/central'
+    | '/checklist'
     | '/churn'
     | '/clientes'
     | '/conteudo'
@@ -542,6 +553,7 @@ export interface FileRouteTypes {
     | '/_authenticated/arquivos'
     | '/_authenticated/atendimento'
     | '/_authenticated/central'
+    | '/_authenticated/checklist'
     | '/_authenticated/churn'
     | '/_authenticated/clientes'
     | '/_authenticated/conteudo'
@@ -834,6 +846,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedChurnRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/checklist': {
+      id: '/_authenticated/checklist'
+      path: '/checklist'
+      fullPath: '/checklist'
+      preLoaderRoute: typeof AuthenticatedChecklistRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/central': {
       id: '/_authenticated/central'
       path: '/central'
@@ -921,6 +940,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedArquivosRoute: typeof AuthenticatedArquivosRoute
   AuthenticatedAtendimentoRoute: typeof AuthenticatedAtendimentoRoute
   AuthenticatedCentralRoute: typeof AuthenticatedCentralRoute
+  AuthenticatedChecklistRoute: typeof AuthenticatedChecklistRoute
   AuthenticatedChurnRoute: typeof AuthenticatedChurnRoute
   AuthenticatedClientesRoute: typeof AuthenticatedClientesRoute
   AuthenticatedConteudoRoute: typeof AuthenticatedConteudoRoute
@@ -967,6 +987,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedArquivosRoute: AuthenticatedArquivosRoute,
   AuthenticatedAtendimentoRoute: AuthenticatedAtendimentoRoute,
   AuthenticatedCentralRoute: AuthenticatedCentralRoute,
+  AuthenticatedChecklistRoute: AuthenticatedChecklistRoute,
   AuthenticatedChurnRoute: AuthenticatedChurnRoute,
   AuthenticatedClientesRoute: AuthenticatedClientesRoute,
   AuthenticatedConteudoRoute: AuthenticatedConteudoRoute,
