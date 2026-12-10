@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mesmoPasso, montarMensagem, nomeCurto, ordenar, paraTemplate, passosDeTemplate, preposicao, sugestoes, tituloCliente, tituloEquipe, type Passo, type PassoTemplate } from "./checklist.ts";
+import { mesmoPasso, montarMensagem, nomeCurto, ordenar, prazoDeTexto, prazoTexto, paraTemplate, passosDeTemplate, preposicao, sugestoes, tituloCliente, tituloEquipe, type Passo, type PassoTemplate } from "./checklist.ts";
 
 const p = (parte: Passo["parte"], texto: string, extra: Partial<Passo> = {}): Passo =>
   ({ id: texto, parte, texto, prazo: null, concluido: false, drive: false, link: "", ...extra });
@@ -55,7 +55,7 @@ test("mensagem no formato do WhatsApp", () => {
     "🦅 *CHECKLIST DE PRÓXIMOS PASSOS - DR. EDUARDO SOUSA*",
     "*Da parte da Effect:*",
     "🔵 *Campanhas ativas.*\n_Concluído_ ✅",
-    "🔵 *Criar e enviar o planejamento estratégico do projeto.*\n_Prazo: até 09/12_",
+    "🔵 *Criar e enviar o planejamento estratégico do projeto.*\n- *Prazo*: _até 09/12_",
     "*Da parte do Dr Eduardo:*",
     "⚪ *Conceder acesso ao Google Ads.*",
     "⚪ *Enviar os materiais pela pasta.*\nhttps://drive.google.com/a",
@@ -96,4 +96,30 @@ test("sugestões: respeita a parte, tira o idêntico e mostra parecidos", () => 
   assert.deepEqual(textos(r), ["Campanhas ativas no Google Ads."]);
   assert.ok(r.mensagem);
   assert.ok(mesmoPasso("Campanhas ativas.", "campanhas  ATIVAS"));
+});
+
+test("prazo dd/mm: ano inferido, sem ano na tela", () => {
+  const hoje = new Date(2026, 11, 10); // 10/12/2026
+  assert.equal(prazoDeTexto("11/12", hoje), "2026-12-11");
+  assert.equal(prazoDeTexto("05/12", hoje), "2026-12-05"); // atrasado há poucos dias: mesmo ano
+  assert.equal(prazoDeTexto("15/01", hoje), "2027-01-15"); // já passou há meses: ano seguinte
+  assert.equal(prazoDeTexto("20/12", new Date(2027, 0, 5)), "2026-12-20"); // virada do ano, atrasado
+  assert.equal(prazoDeTexto("29/02", hoje), "2028-02-29");
+  assert.equal(prazoDeTexto("31/02", hoje), null);
+  assert.equal(prazoDeTexto("1/2", hoje), null);
+  assert.equal(prazoTexto("2026-12-09"), "09/12");
+  assert.equal(prazoTexto(null), "");
+});
+
+test("ordenar: concluídos no topo, o resto mantém a ordem", () => {
+  const r = ordenar([p("nossa", "c", { prazo: "2026-12-20" }), p("nossa", "feito", { concluido: true }), p("nossa", "a", { prazo: "2026-12-10" })]);
+  assert.deepEqual(r.map((x) => x.texto), ["feito", "c", "a"]);
+});
+test("prazo sem data: texto livre na mensagem e fora da ordem por data", () => {
+  const txt = montarMensagem({ cliente: "X", aguia: false, tituloNossa: "N:", tituloCliente: "C:", passos: [
+    p("nossa", "Edição de vídeo", { semData: true, prazoLivre: " depende *do* cliente ", prazo: "2026-12-01" }),
+    p("nossa", "Sem texto", { semData: true }),
+    p("nossa", "Pronto", { semData: true, prazoLivre: "x", concluido: true }),
+  ] });
+  assert.equal(txt, "*CHECKLIST DE PRÓXIMOS PASSOS - X*\n\n*N:*\n\n🔵 *Pronto*\n_Concluído_ ✅\n\n🔵 *Edição de vídeo*\n- *Prazo*: _depende do cliente_\n\n🔵 *Sem texto*");
 });

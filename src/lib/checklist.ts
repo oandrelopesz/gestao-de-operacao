@@ -3,7 +3,8 @@
 import { buscar, normalizarBusca } from "./search.ts";
 
 export type Parte = "nossa" | "cliente";
-export interface Passo { id: string; parte: Parte; texto: string; prazo: string | null; concluido: boolean; drive: boolean; link: string }
+// semData: o prazo não é uma data (ex.: depende do cliente); prazoLivre é o texto mostrado no lugar. Opcionais: checklists antigos não têm.
+export interface Passo { id: string; parte: Parte; texto: string; prazo: string | null; concluido: boolean; drive: boolean; link: string; semData?: boolean; prazoLivre?: string }
 export interface PassoTemplate { parte: Parte; texto: string; drive: boolean }
 export interface DadosMensagem { cliente: string; aguia: boolean; tituloNossa: string; tituloCliente: string; passos: Passo[] }
 
@@ -44,11 +45,29 @@ export const novoPasso = (parte: Parte): Passo => ({ id: crypto.randomUUID(), pa
 export const passosDeTemplate = (t: PassoTemplate[]): Passo[] => t.map((x) => ({ ...novoPasso(x.parte), texto: x.texto, drive: x.drive }));
 export const paraTemplate = (p: Passo[]): PassoTemplate[] => p.map(({ parte, texto, drive }) => ({ parte, texto, drive }));
 
+/** Concluídos primeiro; o resto fica na ordem que o usuário arrastou. */
 export const ordenar = (p: Passo[]): Passo[] => [...p.filter((x) => x.concluido), ...p.filter((x) => !x.concluido)];
 
 // Asterisco no meio quebra o negrito do WhatsApp; quebra de linha dentro do passo também.
 const limpar = (s: string) => s.replace(/\*/g, "").replace(/\s+/g, " ").trim();
 const dataCurta = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+
+/** ISO guardado → "dd/mm" (o campo do prazo não mostra ano). */
+export const prazoTexto = (iso: string | null) => (iso ? dataCurta(iso) : "");
+
+/** "dd/mm" → ISO com o ano inferido: o primeiro ano em que a data não passou há mais de 30 dias. Data impossível: null. */
+export function prazoDeTexto(txt: string, hoje = new Date()): string | null {
+  const m = /^(\d{2})\/(\d{2})$/.exec(txt.trim());
+  if (!m) return null;
+  const dia = +m[1], mes = +m[2], y = hoje.getFullYear();
+  const limite = Date.UTC(y, hoje.getMonth(), hoje.getDate()) - 30 * 86400000;
+  for (let ano = y - 1; ano <= y + 4; ano++) {
+    const t = new Date(Date.UTC(ano, mes - 1, dia));
+    if (t.getUTCMonth() !== mes - 1 || t.getUTCDate() !== dia || t.getTime() < limite) continue;
+    return t.toISOString().slice(0, 10);
+  }
+  return null;
+}
 
 export function montarMensagem(d: DadosMensagem): string {
   const blocos = [`${d.aguia ? "🦅 " : ""}*CHECKLIST DE PRÓXIMOS PASSOS - ${limpar(d.cliente).toLocaleUpperCase("pt-BR")}*`];
@@ -60,7 +79,9 @@ export function montarMensagem(d: DadosMensagem): string {
       const linhas = [`${bola} *${limpar(p.texto)}*`];
       if (p.concluido) linhas.push("_Concluído_ ✅");
       else {
-        if (p.prazo) linhas.push(`_Prazo: até ${dataCurta(p.prazo)}_`);
+        const livre = (p.prazoLivre ?? "").replace(/[*_]/g, "").replace(/\s+/g, " ").trim();
+        if (p.semData) { if (livre) linhas.push(`- *Prazo*: _${livre}_`); }
+        else if (p.prazo) linhas.push(`- *Prazo*: _até ${dataCurta(p.prazo)}_`);
         if (p.drive && p.link.trim()) linhas.push(p.link.trim());
       }
       blocos.push(linhas.join("\n"));

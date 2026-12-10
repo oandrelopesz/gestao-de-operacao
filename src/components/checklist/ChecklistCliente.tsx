@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { ArrowLeft, Copy, Loader2, Save, Send } from "lucide-react";
+import { ArrowLeft, BookmarkPlus, Copy, Loader2, Save, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -10,8 +10,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { EditorPassos } from "@/components/checklist/EditorPassos";
 import { DestinoEnvio } from "@/components/relatorios/DestinoEnvio";
 import { useAgencias } from "@/lib/agencias";
-import { montarMensagem, passosDeTemplate, tituloCliente, tituloEquipe, type Passo } from "@/lib/checklist";
-import { salvarChecklist, type ChecklistSalvo, type ClienteOnboarding, type PassoPadrao, type TemplateChecklist } from "@/lib/checklistApi";
+import { montarMensagem, paraTemplate, passosDeTemplate, tituloCliente, tituloEquipe, type Passo } from "@/lib/checklist";
+import { salvarChecklist, salvarTemplate, type ChecklistSalvo, type ClienteOnboarding, type PassoPadrao, type TemplateChecklist } from "@/lib/checklistApi";
 import { destinoDoCliente, salvarDestino, type DestinoEnvio as Destino } from "@/lib/relatoriosApi";
 import { enviarAvulsa } from "@/lib/atendimentoApi";
 
@@ -54,6 +54,19 @@ export function ChecklistCliente({ cliente, salvo, templates, padroes, onMudou, 
   const aplicarTemplate = (id: string) => {
     setChaveTemplate((k) => k + 1); // volta o seletor ao vazio, para o mesmo template poder ser escolhido de novo
     if (temPasso) setTrocaPendente(id); else trocarPassos(id);
+  };
+
+  /* Checklist montado do zero vira template: guarda os passos e os links ligados, sem datas nem concluídos. */
+  const [nomeTemplate, setNomeTemplate] = useState<string | null>(null);
+  const guardarTemplate = async () => {
+    const nome = (nomeTemplate ?? "").trim();
+    if (!nome) { toast.error("Dê um nome ao template."); return; }
+    if (templates.some((m) => m.nome.trim().toLocaleLowerCase("pt-BR") === nome.toLocaleLowerCase("pt-BR"))) { toast.error("Já existe um template com esse nome."); return; }
+    setOcupado(true);
+    try {
+      await salvarTemplate({ nome, passos: paraTemplate(passos.filter((p) => p.texto.trim())) });
+      toast.success(`Template "${nome}" salvo`); setNomeTemplate(null); onMudou();
+    } catch (e) { toast.error(erro(e)); } finally { setOcupado(false); }
   };
 
   // Texto ou grupo mudou depois do primeiro clique em Enviar: exige confirmar de novo.
@@ -114,8 +127,19 @@ export function ChecklistCliente({ cliente, salvo, templates, padroes, onMudou, 
                 </div>
               )}
             </div>
+            <Button type="button" variant="outline" className="gap-1" disabled={!temPasso || ocupado} onClick={() => setNomeTemplate(nomeTemplate === null ? "" : null)}>
+              <BookmarkPlus className="h-4 w-4" />Salvar como template
+            </Button>
             <label className="flex h-10 items-center gap-2 text-sm"><Switch checked={aguia} onCheckedChange={setAguia} />🦅 no título</label>
           </div>
+          {nomeTemplate !== null && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Input className="min-w-[12rem] flex-1" autoFocus placeholder="Nome do template (ex.: Meta e Google)" aria-label="Nome do template" value={nomeTemplate}
+                onChange={(e) => setNomeTemplate(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void guardarTemplate(); if (e.key === "Escape") setNomeTemplate(null); }} />
+              <Button type="button" disabled={ocupado} onClick={() => void guardarTemplate()}>Salvar template</Button>
+              <Button type="button" variant="ghost" onClick={() => setNomeTemplate(null)}>Cancelar</Button>
+            </div>
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1"><Label htmlFor="t-nossa">Título da nossa parte</Label><Input id="t-nossa" value={tNossa} onChange={(e) => setTNossa(e.target.value)} /></div>
             <div className="space-y-1"><Label htmlFor="t-cliente">Título da parte do cliente</Label><Input id="t-cliente" value={tCliente} onChange={(e) => setTCliente(e.target.value)} /></div>
