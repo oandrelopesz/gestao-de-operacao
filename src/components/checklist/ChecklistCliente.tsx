@@ -41,10 +41,21 @@ export function ChecklistCliente({ cliente, salvo, templates, padroes, onMudou, 
     cliente_id: cliente.id, aguia, titulo_nossa: tNossa, titulo_cliente: tCliente, passos, enviado_em: enviadoEm,
   });
 
-  const aplicarTemplate = (id: string) => {
+  /* Trocar de template apaga os passos digitados: com passos preenchidos, pede confirmação antes. */
+  const [trocaPendente, setTrocaPendente] = useState<string | null>(null);
+  const [chaveTemplate, setChaveTemplate] = useState(0);
+  const trocarPassos = (id: string) => {
     const m = templates.find((x) => x.id === id);
     setPassos(m ? passosDeTemplate(m.passos) : []);
+    setTrocaPendente(null);
   };
+  const aplicarTemplate = (id: string) => {
+    setChaveTemplate((k) => k + 1); // volta o seletor ao vazio, para o mesmo template poder ser escolhido de novo
+    if (temPasso) setTrocaPendente(id); else trocarPassos(id);
+  };
+
+  // Texto ou grupo mudou depois do primeiro clique em Enviar: exige confirmar de novo.
+  useEffect(() => { setConfirmar(false); }, [texto, destino]);
 
   const salvar = async () => {
     setOcupado(true);
@@ -68,9 +79,9 @@ export function ChecklistCliente({ cliente, salvo, templates, padroes, onMudou, 
     try {
       const r = await enviarAvulsa([cliente.id], texto, null);
       if (!r.agendadas) throw new Error("O cliente está sem grupo cadastrado.");
-      await gravar(new Date().toISOString());
-      toast.success(`Na fila: sai em ${destino.nome} em até 1 minuto.`);
-      onMudou();
+      // A mensagem já está na fila: falha ao gravar não pode parecer falha de envio (senão o André reenvia e o grupo recebe em dobro).
+      try { await gravar(new Date().toISOString()); onMudou(); toast.success(`Na fila: sai em ${destino.nome} em até 1 minuto.`); }
+      catch (e) { toast.error(`Enviado, mas não salvou o checklist (não envie de novo): ${erro(e)}`); }
     } catch (e) { toast.error(erro(e)); } finally { setOcupado(false); setConfirmar(false); }
   };
 
@@ -86,13 +97,20 @@ export function ChecklistCliente({ cliente, salvo, templates, padroes, onMudou, 
           <div className="flex flex-wrap items-end gap-3">
             <div className="min-w-[12rem] flex-1 space-y-1">
               <Label>Template</Label>
-              <Select onValueChange={aplicarTemplate}>
+              <Select key={chaveTemplate} onValueChange={aplicarTemplate}>
                 <SelectTrigger><SelectValue placeholder={passos.length ? "Trocar os passos por um template" : "Escolha um template"} /></SelectTrigger>
                 <SelectContent>
                   {templates.map((m) => <SelectItem key={m.id} value={m.id}>{m.nome}</SelectItem>)}
                   <SelectItem value="__branco">Em branco</SelectItem>
                 </SelectContent>
               </Select>
+              {trocaPendente && (
+                <div className="flex flex-wrap items-center gap-2 text-sm" role="alert">
+                  <span>Isso apaga os passos atuais.</span>
+                  <Button size="sm" variant="destructive" onClick={() => trocarPassos(trocaPendente)}>Trocar</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setTrocaPendente(null)}>Cancelar</Button>
+                </div>
+              )}
             </div>
             <label className="flex h-10 items-center gap-2 text-sm"><Switch checked={aguia} onCheckedChange={setAguia} />🦅 no título</label>
           </div>
@@ -109,7 +127,7 @@ export function ChecklistCliente({ cliente, salvo, templates, padroes, onMudou, 
             <p className="text-sm font-semibold">Prévia do WhatsApp</p>
             <pre className="max-h-[50vh] overflow-auto whitespace-pre-wrap break-words rounded-lg bg-muted p-3 font-sans text-sm">{texto}</pre>
             <div className="flex flex-wrap gap-2">
-              <Button className="gap-1" onClick={() => void copiar()} disabled={!temPasso}><Copy className="h-4 w-4" />Copiar</Button>
+              <Button className="gap-1" onClick={() => void copiar()} disabled={!temPasso || ocupado}><Copy className="h-4 w-4" />Copiar</Button>
               <Button variant="outline" className="gap-1" onClick={() => void salvar()} disabled={ocupado}><Save className="h-4 w-4" />Salvar</Button>
             </div>
           </CardContent></Card>
