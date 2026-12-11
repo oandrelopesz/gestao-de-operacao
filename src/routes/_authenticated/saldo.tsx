@@ -486,7 +486,7 @@ function SaldoAtivos() {
       return;
     }
     toast.success(dismissed
-      ? (ids.length === 1 ? "Alerta dispensado até a próxima recarga" : `${ids.length} alertas dispensados`)
+      ? (ids.length === 1 ? (data.find((r) => r.id === ids[0])?.status_alerta === "pagamento" ? "Alerta dispensado enquanto durar esta falha de pagamento" : "Alerta dispensado até a próxima recarga") : `${ids.length} alertas dispensados`)
       : "Alerta reativado");
     fetchSaldo(true);
   };
@@ -1021,18 +1021,18 @@ function SaldoAtivos() {
                                       <DropdownMenuItem onClick={() => fetchHistory(plat)}>
                                         <History size={12} className="mr-2" /> Ver histórico
                                       </DropdownMenuItem>
-                                      {isAlerting && (
-                                        plat.alerta_dispensado ? (
-                                          <DropdownMenuItem onClick={() => setDismissed([plat.id], false)}>
-                                            <BellRing size={12} className="mr-2" /> Reativar alerta
-                                          </DropdownMenuItem>
-                                        ) : (
-                                          <DropdownMenuItem onClick={() => setDismissed([plat.id], true)}>
-                                            <BellOff size={12} className="mr-2" /> Dispensar alerta
-                                          </DropdownMenuItem>
-                                        )
-                                      )}
                                     </>
+                                  )}
+                                  {isAlerting && (
+                                    plat.alerta_dispensado ? (
+                                      <DropdownMenuItem onClick={() => setDismissed([plat.id], false)}>
+                                        <BellRing size={12} className="mr-2" /> Reativar alerta
+                                      </DropdownMenuItem>
+                                    ) : (
+                                      <DropdownMenuItem onClick={() => setDismissed([plat.id], true)}>
+                                        <BellOff size={12} className="mr-2" /> Dispensar alerta
+                                      </DropdownMenuItem>
+                                    )
                                   )}
                                   <DropdownMenuSeparator />
                                   <DropdownMenuItem className="text-destructive" disabled={removendoAndamento} onClick={() => { setRemovendo(plat); setConfirmRemover(true); }}>

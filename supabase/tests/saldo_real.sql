@@ -90,3 +90,39 @@ BEGIN
     res := res || '7:' || (n = 0) || ' ';                        -- RPC antiga ignora conta com leitura real
     RAISE EXCEPTION 'RESULTADO % (esperado 1..7 true)', res;
 END $t$;
+
+-- BLOCO 4: falha de pagamento some sozinha ao voltar a ok, dispensa vale só para a falha atual, falha nova alerta de novo
+DO $t$
+DECLARE
+    s UUID; c UUID; res TEXT := ''; n INT; m TEXT; ciclo TEXT; v RECORD;
+BEGIN
+    SELECT sa.id, rc.id INTO s, c
+    FROM public.saldo_ads sa
+    JOIN public.saldo_ads_estimado_view e ON e.id = sa.id
+    JOIN public.relatorios_contas rc ON rc.cliente_id = sa.cliente_id AND rc.plataforma = 'meta' AND rc.ativa
+    WHERE lower(sa.plataformas[1]) = 'meta' AND e.moeda = 'BRL' AND e.status_alerta NOT IN ('pausado','inativo') LIMIT 1;
+    UPDATE public.saldo_ads SET alerta_dispensado_em = NULL WHERE id = s;
+    DELETE FROM public.alertas_saldo_real_enviados WHERE saldo_ads_id = s;
+    PERFORM public.saldo_leitura_gravar(c, 'cartao', NULL, 'BRL', 'ok');
+    UPDATE public.saldo_leituras SET pagamento_ok_em = now() - interval '10 minutes' WHERE conta = c;   -- now() é fixo na transação: simula o tempo passando
+    PERFORM public.saldo_leitura_gravar(c, 'cartao', NULL, 'BRL', 'pendente');
+    SELECT * INTO v FROM public.saldo_ads_view WHERE id = s;
+    res := res || '1:' || (v.status_alerta = 'pagamento' AND NOT v.alerta_dispensado) || ' ';
+    SELECT count(*), max(p.ciclo) INTO n, ciclo FROM public.alertas_saldo_real_pendentes(ARRAY['pagamento']) p WHERE p.saldo_ads_id = s;
+    res := res || '2:' || (n = 1) || ' ';
+    PERFORM public.alertas_saldo_real_marcar(s, 'pagamento', ciclo, 'x');
+    UPDATE public.saldo_ads SET alerta_dispensado_em = now() WHERE id = s;                      -- "Dispensar alerta" na linha do cartão
+    SELECT * INTO v FROM public.saldo_ads_view WHERE id = s;
+    res := res || '3:' || (v.status_alerta = 'pagamento' AND v.alerta_dispensado) || ' ';
+    PERFORM public.saldo_leitura_gravar(c, 'cartao', NULL, 'BRL', 'ok');                        -- resolveu na Meta
+    SELECT * INTO v FROM public.saldo_ads_view WHERE id = s;
+    res := res || '4:' || (v.status_alerta <> 'pagamento' AND NOT v.alerta_dispensado) || ' ';  -- alerta some sozinho
+    SELECT count(*) INTO n FROM public.alertas_saldo_real_pendentes(ARRAY['pagamento']) p WHERE p.saldo_ads_id = s;
+    res := res || '5:' || (n = 0) || ' ';
+    PERFORM public.saldo_leitura_gravar(c, 'cartao', NULL, 'BRL', 'pendente');                  -- falha nova, mesmo dia
+    SELECT * INTO v FROM public.saldo_ads_view WHERE id = s;
+    res := res || '6:' || (v.status_alerta = 'pagamento' AND NOT v.alerta_dispensado) || ' ';   -- dispensa antiga não vale
+    SELECT count(*) INTO n FROM public.alertas_saldo_real_pendentes(ARRAY['pagamento']) p WHERE p.saldo_ads_id = s;
+    res := res || '7:' || (n = 1) || ' ';                                                        -- WhatsApp avisa de novo
+    RAISE EXCEPTION 'RESULTADO % (esperado 1..7 true)', res;
+END $t$;
