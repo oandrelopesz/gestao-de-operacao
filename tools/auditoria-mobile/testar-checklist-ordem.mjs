@@ -54,27 +54,27 @@ try {
   ok(await bloco(0).locator('input[type="date"]').count() === 0, "campo de prazo não é mais o calendário com ano");
   await prazo(0).fill("20/12"); await dorme(300);
   await prazo(2).fill("15/12"); await dorme(500);
-  ok((await ordem()) === "Passo A,Passo B,Passo C", `datas não mexem na ordem: ${await ordem()}`);
-  ok((await prazo(0).inputValue()) === "20/12" && (await prazo(2).inputValue()) === "15/12", "campo mostra só dd/mm");
+  ok((await ordem()) === "Passo C,Passo A,Passo B", `datas realocam por entrega (15/12, 20/12, sem data): ${await ordem()}`);
+  ok((await prazo(0).inputValue()) === "15/12" && (await prazo(1).inputValue()) === "20/12", "campo mostra só dd/mm");
 
   await arrastar(2, 0);
-  ok((await ordem()) === "Passo C,Passo A,Passo B", `arrastar C para o topo: ${await ordem()}`);
+  ok((await ordem()) === "Passo B,Passo C,Passo A", `arrastar B para o topo: ${await ordem()}`);
   await arrastar(0, 2);
-  ok((await ordem()) === "Passo A,Passo B,Passo C", `arrastar C de volta para o fim: ${await ordem()}`);
+  ok((await ordem()) === "Passo C,Passo A,Passo B", `arrastar B de volta para o fim: ${await ordem()}`);
 
   await prazo(1).fill("31/02"); await dorme(200);
   ok((await prazo(1).getAttribute("aria-invalid")) === "true", "31/02 marca inválido");
   await p.locator("#t-nossa").click(); await dorme(200);
-  ok((await prazo(1).inputValue()) === "", "inválido volta ao valor anterior ao sair do campo");
+  ok((await prazo(1).inputValue()) === "20/12", "inválido volta ao valor anterior ao sair do campo");
 
   await bloco(1).getByRole("button", { name: "Concluir" }).click(); await dorme(300);
   await p.screenshot({ path: `${PRINTS}/01-editor.png`, fullPage: true });
   const pv = await previa();
-  ok(pv.includes("- *Prazo*: _até 15/12_") && pv.includes("- *Prazo*: _até 20/12_"), "mensagem: '- *Prazo*: _até dd/mm_'");
+  ok(pv.includes("- *Prazo*: _até 15/12_"), "mensagem: '- *Prazo*: _até dd/mm_'");
   ok(!/\d{2}\/\d{2}\/\d{4}/.test(pv), "mensagem sem ano");
   const linhas = pv.split("\n\n");
-  ok(linhas[2].startsWith("🔵 *Passo B*\n- _Concluído_ ✅\n"), "concluído vem primeiro, como '- _Concluído_ ✅'");
-  ok(linhas[2].indexOf("Passo A") < linhas[2].indexOf("Passo C") && !linhas[2].includes("\n\n"), "demais na ordem arrastada; passos sem linha em branco entre si");
+  ok(linhas[2].startsWith("🔵 *Passo A*\n- _Concluído_ ✅\n"), "concluído vem primeiro, como '- _Concluído_ ✅'");
+  ok(linhas[2].indexOf("Passo C") < linhas[2].indexOf("Passo B") && !linhas[2].includes("\n\n"), "demais na ordem arrastada; passos sem linha em branco entre si");
   console.log("--- prévia ---\n" + pv);
 
   // Salvar como template

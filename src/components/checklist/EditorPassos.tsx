@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-import { mesmoPasso, novoPasso, ordenar, prazoDeTexto, prazoTexto, sugestoes, type Parte, type Passo } from "@/lib/checklist";
+import { mesmoPasso, novoPasso, ordenar, ordenarPorPrazo, prazoDeTexto, prazoTexto, sugestoes, type Parte, type Passo } from "@/lib/checklist";
 import { salvarPassoPadrao, type PassoPadrao } from "@/lib/checklistApi";
 
 /* Campo do passo com a lista dos passos padrão: abre vazio com todos e afunila conforme digita (busca tolerante). */
@@ -98,7 +98,11 @@ export function EditorPassos({ titulo, parte, passos, onMudar, padroes, onPadroe
   // Concluídos sempre no topo (a mesma ordem da mensagem); arrastar reordena o resto.
   const daParte = ordenar(passos.filter((p) => p.parte === parte));
   const sensors = useSensoresArrastar(4, sortableKeyboardCoordinates);
-  const mudar = (id: string, m: Partial<Passo>) => onMudar(passos.map((p) => (p.id === id ? { ...p, ...m } : p)));
+  // Mudou a data (ou o "sem data"): o passo se realoca sozinho na ordem de entrega. Arrastar continua valendo até a próxima mudança de data.
+  const mudar = (id: string, m: Partial<Passo>) => {
+    const novos = passos.map((p) => (p.id === id ? { ...p, ...m } : p));
+    onMudar("prazo" in m || "semData" in m ? ordenarPorPrazo(novos, parte) : novos);
+  };
   const ehPadrao = (p: Passo) => padroes.some((x) => x.parte === p.parte && mesmoPasso(x.texto, p.texto));
   const guardar = async (p: Passo) => {
     try { await salvarPassoPadrao({ parte: p.parte, texto: p.texto, drive: p.drive }); toast.success("Salvo nos passos padrão"); onPadroesMudou(); }

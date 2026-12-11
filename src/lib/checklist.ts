@@ -45,6 +45,15 @@ export const novoPasso = (parte: Parte): Passo => ({ id: crypto.randomUUID(), pa
 export const passosDeTemplate = (t: PassoTemplate[]): Passo[] => t.map((x) => ({ ...novoPasso(x.parte), texto: x.texto, drive: x.drive }));
 export const paraTemplate = (p: Passo[]): PassoTemplate[] => p.map(({ parte, texto, drive }) => ({ parte, texto, drive }));
 
+/** Realoca por data de entrega os passos de uma parte: concluídos no topo, depois os com data (mais cedo primeiro), depois os sem data na ordem em que estavam. Outra parte não muda. */
+export function ordenarPorPrazo(passos: Passo[], parte: Parte): Passo[] {
+  const da = ordenar(passos.filter((p) => p.parte === parte));
+  const feitos = da.filter((p) => p.concluido), abertos = da.filter((p) => !p.concluido);
+  const datado = (p: Passo) => !!p.prazo && !p.semData;
+  const comData = abertos.filter(datado).sort((a, b) => a.prazo!.localeCompare(b.prazo!));
+  return [...passos.filter((p) => p.parte !== parte), ...feitos, ...comData, ...abertos.filter((p) => !datado(p))];
+}
+
 /** Concluídos primeiro; o resto fica na ordem que o usuário arrastou. */
 export const ordenar = (p: Passo[]): Passo[] => [...p.filter((x) => x.concluido), ...p.filter((x) => !x.concluido)];
 

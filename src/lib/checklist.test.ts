@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mesmoPasso, montarMensagem, nomeCurto, ordenar, prazoDeTexto, prazoTexto, paraTemplate, passosDeTemplate, preposicao, sugestoes, tituloCliente, tituloEquipe, type Passo, type PassoTemplate } from "./checklist.ts";
+import { mesmoPasso, montarMensagem, nomeCurto, ordenar, ordenarPorPrazo, prazoDeTexto, prazoTexto, paraTemplate, passosDeTemplate, preposicao, sugestoes, tituloCliente, tituloEquipe, type Passo, type PassoTemplate } from "./checklist.ts";
 
 const p = (parte: Passo["parte"], texto: string, extra: Partial<Passo> = {}): Passo =>
   ({ id: texto, parte, texto, prazo: null, concluido: false, drive: false, link: "", ...extra });
@@ -111,6 +111,14 @@ test("prazo dd/mm: ano inferido, sem ano na tela", () => {
 test("ordenar: concluídos no topo, o resto mantém a ordem", () => {
   const r = ordenar([p("nossa", "c", { prazo: "2026-12-20" }), p("nossa", "feito", { concluido: true }), p("nossa", "a", { prazo: "2026-12-10" })]);
   assert.deepEqual(r.map((x) => x.texto), ["feito", "c", "a"]);
+});
+test("ordenarPorPrazo: concluídos, depois por data, depois sem data; outra parte intacta", () => {
+  const r = ordenarPorPrazo([
+    p("nossa", "c", { prazo: "2026-12-20" }), p("nossa", "livre", { semData: true, prazo: "2026-12-01" }), p("cliente", "x", { prazo: "2026-12-30" }),
+    p("nossa", "a", { prazo: "2026-12-10" }), p("nossa", "feito", { concluido: true, prazo: "2026-12-31" }), p("nossa", "sem"),
+  ], "nossa");
+  assert.deepEqual(r.filter((x) => x.parte === "nossa").map((x) => x.texto), ["feito", "a", "c", "livre", "sem"]);
+  assert.equal(r[0].texto, "x");
 });
 test("prazo sem data: texto livre na mensagem e fora da ordem por data", () => {
   const txt = montarMensagem({ cliente: "X", aguia: false, tituloNossa: "N:", tituloCliente: "C:", passos: [
