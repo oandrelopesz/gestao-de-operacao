@@ -9,6 +9,7 @@ import { NotificationBell } from "@/components/NotificationBell";
 import { SeletorAparencia } from "@/components/SeletorAparencia";
 import { cn } from "@/lib/utils";
 import { AgenciasProvider } from "@/lib/agencias";
+import { carregarRegras } from "@/lib/regrasConfig";
 import { MobileNav } from "@/components/MobileNav";
 import { NavLateral } from "@/components/NavLateral";
 import { NavDoca } from "@/components/NavDoca";
@@ -84,6 +85,8 @@ function AuthenticatedLayout({ session }: { session: any }) {
   // Sobe quando o celular volta de um tempo em segundo plano: remonta a tela para buscar dados frescos
   const [recarga, setRecarga] = useState(0);
   const recarregarPagina = useCallback(() => setRecarga((n) => n + 1), []);
+  // Regras do Admin (faixas do NPS, tolerância do financeiro): aplica ao abrir; se difere do padrão, remonta a tela uma vez.
+  useEffect(() => { carregarRegras().then((mudou) => { if (mudou) recarregarPagina(); }).catch(() => {}); }, [recarregarPagina]);
   const [isDesktopCollapsed, setIsDesktopCollapsed] = useState<boolean>(() => {
     if (typeof window === "undefined") return false;
     return window.localStorage.getItem("sidebar-collapsed") === "1";

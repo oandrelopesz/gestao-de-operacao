@@ -79,7 +79,10 @@ export interface SituacaoDoMes {
 export const MIN_PARCELAS = 2;
 export const MAX_PARCELAS = 6;
 /** Dias depois do vencimento em que a parcela ainda é "pendente" antes de virar "atrasada". */
-export const DIAS_DE_TOLERANCIA = 5;
+let diasTolerancia = 5;
+export const diasDeTolerancia = () => diasTolerancia;
+/** Muda a tolerância (regra do Admin, chave financeiro_regras). */
+export function definirTolerancia(n: number): void { diasTolerancia = n; }
 
 const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 
@@ -115,7 +118,7 @@ export function vencimentoNoMes(dia: number, hoje: string): string {
 
 export function statusDaParcela(vencimento: string, recebido: boolean, hoje: string): StatusMes {
   if (recebido) return "recebido";
-  if (hoje > somarDias(vencimento, DIAS_DE_TOLERANCIA)) return "atrasado";
+  if (hoje > somarDias(vencimento, diasTolerancia)) return "atrasado";
   if (hoje >= vencimento) return "pendente";
   return "a_vencer";
 }

@@ -117,6 +117,15 @@ export const NPS_SCORE_CATEGORIES: NPSScoreCategory[] = [
   }
 ];
 
+/** Aplica as notas mínimas do Admin nas 4 faixas (ordem: âncora, saudável, em risco, crítico). */
+export function aplicarFaixasNps(f: { ancora: number; saudavel: number; em_risco: number }): void {
+  const minimos = [f.ancora, f.saudavel, f.em_risco, 0];
+  NPS_SCORE_CATEGORIES.forEach((c, i) => {
+    c.min = minimos[i];
+    c.max = i === 0 ? 50 : minimos[i - 1] - 1;
+  });
+}
+
 /** Ids possíveis da categoria de uma nota (as 4 faixas de NPS_SCORE_CATEGORIES + "sem avaliação") */
 export type NPSCategoriaId = "ancora" | "saudavel" | "em_risco" | "critico" | "sem_avaliacao";
 

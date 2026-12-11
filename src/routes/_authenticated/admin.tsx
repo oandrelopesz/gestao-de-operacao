@@ -42,6 +42,7 @@ import { PdfsAdminCard } from "@/components/pdfs/PdfsAdminCard";
 import { MenuAdminCard } from "@/components/admin/MenuAdminCard";
 import { OnboardingAdminSecao } from "@/components/admin/OnboardingAdminSecao";
 import { RoadmapAdminSecao } from "@/components/admin/RoadmapAdminSecao";
+import { FinanceiroRegrasCard, NpsFaixasCard } from "@/components/admin/RegrasCards";
 import { PdfsLimiteCard } from "@/components/admin/PdfsLimiteCard";
 import { ColorPicker } from "@/components/admin/ColorPicker";
 import { VerDepoisTiposCard } from "@/components/admin/VerDepoisTiposCard";
@@ -922,6 +923,14 @@ function AdminPage() {
 
           <TabsContent value="ver-depois" className="mt-0 space-y-6">
             <VerDepoisTiposCard />
+          </TabsContent>
+
+          <TabsContent value="nps" className="mt-0 space-y-6">
+            <NpsFaixasCard />
+          </TabsContent>
+
+          <TabsContent value="financeiro" className="mt-0 space-y-6">
+            <FinanceiroRegrasCard />
           </TabsContent>
 
           <TabsContent value="instagram" className="mt-0 space-y-6">
