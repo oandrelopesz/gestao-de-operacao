@@ -54,12 +54,9 @@ test("mensagem no formato do WhatsApp", () => {
   assert.equal(texto, [
     "🦅 *CHECKLIST DE PRÓXIMOS PASSOS - DR. EDUARDO SOUSA*",
     "*Da parte da Effect:*",
-    "🔵 *Campanhas ativas.*\n_Concluído_ ✅",
-    "🔵 *Criar e enviar o planejamento estratégico do projeto.*\n- *Prazo*: _até 09/12_",
+    "🔵 *Campanhas ativas.*\n- _Concluído_ ✅\n🔵 *Criar e enviar o planejamento estratégico do projeto.*\n- *Prazo*: _até 09/12_",
     "*Da parte do Dr Eduardo:*",
-    "⚪ *Conceder acesso ao Google Ads.*",
-    "⚪ *Enviar os materiais pela pasta.*\nhttps://drive.google.com/a",
-    "⚪ *Link desligado.*",
+    "⚪ *Conceder acesso ao Google Ads.*\n⚪ *Enviar os materiais pela pasta.*\nhttps://drive.google.com/a\n⚪ *Link desligado.*",
   ].join("\n\n"));
 });
 
@@ -121,5 +118,5 @@ test("prazo sem data: texto livre na mensagem e fora da ordem por data", () => {
     p("nossa", "Sem texto", { semData: true }),
     p("nossa", "Pronto", { semData: true, prazoLivre: "x", concluido: true }),
   ] });
-  assert.equal(txt, "*CHECKLIST DE PRÓXIMOS PASSOS - X*\n\n*N:*\n\n🔵 *Pronto*\n_Concluído_ ✅\n\n🔵 *Edição de vídeo*\n- *Prazo*: _depende do cliente_\n\n🔵 *Sem texto*");
+  assert.equal(txt, "*CHECKLIST DE PRÓXIMOS PASSOS - X*\n\n*N:*\n\n🔵 *Pronto*\n- _Concluído_ ✅\n🔵 *Edição de vídeo*\n- *Prazo*: _depende do cliente_\n🔵 *Sem texto*");
 });

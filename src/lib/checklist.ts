@@ -75,17 +75,20 @@ export function montarMensagem(d: DadosMensagem): string {
     const passos = ordenar(d.passos.filter((p) => p.parte === parte && limpar(p.texto)));
     if (!passos.length) continue;
     blocos.push(`*${limpar(titulo)}*`);
+    const itens: string[] = [];
     for (const p of passos) {
       const linhas = [`${bola} *${limpar(p.texto)}*`];
-      if (p.concluido) linhas.push("_Concluído_ ✅");
+      if (p.concluido) linhas.push("- _Concluído_ ✅");
       else {
         const livre = (p.prazoLivre ?? "").replace(/[*_]/g, "").replace(/\s+/g, " ").trim();
         if (p.semData) { if (livre) linhas.push(`- *Prazo*: _${livre}_`); }
         else if (p.prazo) linhas.push(`- *Prazo*: _até ${dataCurta(p.prazo)}_`);
         if (p.drive && p.link.trim()) linhas.push(p.link.trim());
       }
-      blocos.push(linhas.join("\n"));
+      itens.push(linhas.join("\n"));
     }
+    // Passos colados uns nos outros; linha em branco só entre o título da parte e o primeiro passo, e depois do último.
+    blocos.push(itens.join("\n"));
   }
   return blocos.join("\n\n");
 }

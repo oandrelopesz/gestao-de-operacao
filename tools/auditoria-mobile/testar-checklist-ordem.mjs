@@ -73,8 +73,8 @@ try {
   ok(pv.includes("- *Prazo*: _até 15/12_") && pv.includes("- *Prazo*: _até 20/12_"), "mensagem: '- *Prazo*: _até dd/mm_'");
   ok(!/\d{2}\/\d{2}\/\d{4}/.test(pv), "mensagem sem ano");
   const linhas = pv.split("\n\n");
-  ok(linhas[2].includes("Passo B") && linhas[2].includes("_Concluído_ ✅"), "concluído vem primeiro na mensagem");
-  ok(linhas[3].includes("Passo A") && linhas[4].includes("Passo C"), "demais na ordem arrastada na mensagem");
+  ok(linhas[2].startsWith("🔵 *Passo B*\n- _Concluído_ ✅\n"), "concluído vem primeiro, como '- _Concluído_ ✅'");
+  ok(linhas[2].indexOf("Passo A") < linhas[2].indexOf("Passo C") && !linhas[2].includes("\n\n"), "demais na ordem arrastada; passos sem linha em branco entre si");
   console.log("--- prévia ---\n" + pv);
 
   // Salvar como template
