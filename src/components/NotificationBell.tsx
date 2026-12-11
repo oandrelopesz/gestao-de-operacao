@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from "react";
-import { Bell, AlertTriangle, AlertOctagon, XCircle, Info, ArrowRight, DollarSign, Wallet } from "lucide-react";
+import { Bell, AlertTriangle, AlertOctagon, XCircle, Info, ArrowRight, DollarSign, Wallet, CreditCard } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -26,7 +26,7 @@ interface SaldoAlerta {
   plataformas: string[];
   saldo_atual_estimado: number;
   dias_restantes: number;
-  status_alerta: 'alerta' | 'critico' | 'zerado' | 'ok' | 'pausado' | 'cartao' | 'inativo' | 'sem_recarga' | 'sem_verba';
+  status_alerta: 'alerta' | 'critico' | 'zerado' | 'ok' | 'pausado' | 'cartao' | 'inativo' | 'sem_recarga' | 'sem_verba' | 'pagamento';
   data_ultima_recarga?: string;
   saldo_total_acumulado?: number;
   data_prevista_fim?: string | null;
@@ -59,7 +59,7 @@ export function NotificationBell() {
       const { data: saldoData, error: saldoError } = await supabase
         .from("saldo_ads_view" as any)
         .select("*")
-        .in("status_alerta", ["alerta", "critico", "zerado"])
+        .in("status_alerta", ["alerta", "critico", "zerado", "pagamento"])
         .order("dias_restantes", { ascending: true });
 
       if (saldoError) throw saldoError;
@@ -117,6 +117,7 @@ export function NotificationBell() {
       .channel('notificacoes-bell-global')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'saldo_ads' }, () => fetchAlertas())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'recargas' }, () => fetchAlertas())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'saldo_leituras' }, () => fetchAlertas())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'financeiro_fontes' }, () => fetchAlertas())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'financeiro_recebimentos' }, () => fetchAlertas())
       .on('postgres_changes', { event: '*', schema: 'public', table: 'financeiro_fonte_clientes' }, () => fetchAlertas())
@@ -133,7 +134,7 @@ export function NotificationBell() {
 
   // Ordenação: Zerados > Críticos > Alertas (por dias_restantes)
   const sortedAlertas = useMemo(() => {
-    const statusOrder = { zerado: 0, critico: 1, alerta: 2 };
+    const statusOrder = { pagamento: 0, zerado: 0, critico: 1, alerta: 2 };
     return [...visibleAlertas].sort((a, b) => {
       const orderA = statusOrder[a.status_alerta as keyof typeof statusOrder] ?? 99;
       const orderB = statusOrder[b.status_alerta as keyof typeof statusOrder] ?? 99;
@@ -142,7 +143,7 @@ export function NotificationBell() {
     });
   }, [visibleAlertas]);
 
-  const hasZerado = visibleAlertas.some(a => a.status_alerta === 'zerado');
+  const hasZerado = visibleAlertas.some(a => a.status_alerta === 'zerado' || a.status_alerta === 'pagamento');
   const hasCritico = visibleAlertas.some(a => a.status_alerta === 'critico');
   const hasAtrasadoFin = visibleFinAlertas.some(a => a.status === 'atrasado');
 
@@ -172,6 +173,7 @@ export function NotificationBell() {
     navigate({ to: "/financeiro" });
   };
 
+  const pagamentos = sortedAlertas.filter(a => a.status_alerta === 'pagamento');
   const zerados = sortedAlertas.filter(a => a.status_alerta === 'zerado');
   const criticos = sortedAlertas.filter(a => a.status_alerta === 'critico');
   const apenasAlertas = sortedAlertas.filter(a => a.status_alerta === 'alerta');
@@ -236,10 +238,21 @@ export function NotificationBell() {
           ) : (
             <div className="py-1">
               {/* Seção de Saldo Ads */}
-              {(zerados.length > 0 || criticos.length > 0 || apenasAlertas.length > 0) && (
+              {(pagamentos.length > 0 || zerados.length > 0 || criticos.length > 0 || apenasAlertas.length > 0) && (
                 <div className="px-3 py-1 text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1.5 bg-muted/20">
                   <Wallet size={10} /> Saldo de Mídia
                 </div>
+              )}
+
+              {pagamentos.length > 0 && (
+                <>
+                  <div className="px-3 py-1 text-[10px] font-bold text-red-600 dark:text-red-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <CreditCard size={10} /> PAGAMENTO PENDENTE ({pagamentos.length})
+                  </div>
+                  {pagamentos.map(alerta => (
+                    <NotificationItem key={alerta.id} alerta={alerta} onClick={() => handleItemClick(alerta)} formatDate={formatDate} />
+                  ))}
+                </>
               )}
 
               {zerados.length > 0 && (
@@ -304,7 +317,8 @@ export function NotificationBell() {
 }
 
 function NotificationItem({ alerta, onClick, formatDate }: { alerta: SaldoAlerta, onClick: () => void, formatDate: (d?: string) => string }) {
-  const isZerado = alerta.status_alerta === 'zerado';
+  const isPagamento = alerta.status_alerta === 'pagamento';
+  const isZerado = alerta.status_alerta === 'zerado' || isPagamento;
   const isCritico = alerta.status_alerta === 'critico';
   
   return (
@@ -335,12 +349,14 @@ function NotificationItem({ alerta, onClick, formatDate }: { alerta: SaldoAlerta
       </div>
 
       <div className="flex flex-col gap-0.5 mt-1">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <span className={cn(
             "text-[11px] font-bold",
             isZerado ? "text-red-700" : isCritico ? "text-red-600" : "text-amber-600"
           )}>
-            {isZerado ? (
+            {isPagamento ? (
+              '💳 Pagamento com problema na conta'
+            ) : isZerado ? (
               `🚨 Saldo zerado desde ${formatDate(alerta.data_ultima_recarga)}`
             ) : (
               `⏱ Acaba em ${Math.floor(alerta.dias_restantes)} ${Math.floor(alerta.dias_restantes) === 1 ? 'dia' : 'dias'} (${formatDate(alerta.data_prevista_fim || new Date(Date.now() + (alerta.dias_restantes * 24 * 60 * 60 * 1000)).toISOString().split('T')[0])})`

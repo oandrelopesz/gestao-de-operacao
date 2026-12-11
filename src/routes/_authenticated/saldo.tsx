@@ -117,11 +117,12 @@ const STATUS_ALERTA = [
   { id: "alerta", label: "Alerta (até 3 dias)", weight: 1 },
   { id: "critico", label: "Crítico (1 dia)", weight: 2 },
   { id: "zerado", label: "Zerado", weight: 3 },
+  { id: "pagamento", label: "Pagamento pendente", weight: 4 },
   { id: "sem_recarga", label: "Sem recarga", weight: -1 },
   { id: "cartao", label: "Cartão (sem monitoramento)", weight: -1 },
 ];
 
-const ALERTING = ["alerta", "critico", "zerado"];
+const ALERTING = ["alerta", "critico", "zerado", "pagamento"];
 
 /** Registro da saldo_ads_view (campos usados aqui) */
 interface SaldoRow {
@@ -148,6 +149,12 @@ interface SaldoRow {
   data_prevista_fim: string | null;
   alerta_dispensado: boolean;
   status_alerta: string;
+  /** 'real' = lido da plataforma há menos de 2 h; 'estimado' = cálculo por recargas */
+  origem?: "real" | "estimado" | null;
+  lido_em?: string | null;
+  pagamento?: string | null;
+  /** Tipo da leitura real: cartao não tem saldo, só estado de pagamento */
+  leitura_tipo?: "prepago" | "cartao" | "orcamento_total" | null;
   observacoes: string | null;
   operacao_id: string | null;
   operacao_nome: string | null;
@@ -202,6 +209,19 @@ const formatDias = (dias?: number | null) => {
   const d = Math.floor(dias);
   return `${d} ${d === 1 ? "dia" : "dias"}`;
 };
+
+// Conta no cartão: com leitura real vale o tipo lido (orçamento total e pré-pago têm saldo); sem leitura, o método cadastrado
+const ehCartao = (row: SaldoRow) => (row.origem === "real" && row.leitura_tipo ? row.leitura_tipo === "cartao" : row.metodo_pagamento === "cartao");
+
+// Estado do pagamento de uma conta no cartão com leitura real
+const ESTADO_CARTAO: Record<string, { rotulo: string; ok: boolean }> = {
+  ok: { rotulo: "Cartão em dia", ok: true },
+  pendente: { rotulo: "Pagamento pendente", ok: false },
+  graca: { rotulo: "Período de graça", ok: false },
+  desativada: { rotulo: "Conta desativada", ok: false },
+};
+const estadoCartao = (row: SaldoRow) => ESTADO_CARTAO[row.pagamento || "ok"] ?? ESTADO_CARTAO.ok;
+const minutosDesde = (iso?: string | null) => (iso ? Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000)) : 0);
 
 // Status efetivo: um alerta dispensado é tratado como "ok" até a próxima recarga
 const statusEfetivo = (row: SaldoRow) =>
@@ -269,6 +289,7 @@ function SaldoAtivos() {
       .channel("saldo-page")
       .on("postgres_changes", { event: "*", schema: "public", table: "saldo_ads" }, () => fetchSaldo(true))
       .on("postgres_changes", { event: "*", schema: "public", table: "recargas" }, () => fetchSaldo(true))
+      .on("postgres_changes", { event: "*", schema: "public", table: "saldo_leituras" }, () => fetchSaldo(true))
       .on("postgres_changes", { event: "*", schema: "public", table: "clientes" }, () => fetchSaldo(true))
       .subscribe();
     return () => {
@@ -517,7 +538,7 @@ function SaldoAtivos() {
 
       if (item.metodo_pagamento !== group.metodo_pagamento_principal) group.metodo_pagamento_principal = "misto";
 
-      if (item.metodo_pagamento !== "cartao") {
+      if (!ehCartao(item)) {
         group.saldo_total_consolidado += emBRL(item, item.saldo_atual_estimado);
         if (!item.plataforma_pausada) group.verba_diaria_total += emBRL(item, item.verba_diaria_calc);
 
@@ -532,6 +553,8 @@ function SaldoAtivos() {
             group.plataforma_mais_proxima = item.plataformas?.[0] || "";
           }
         }
+      } else if (item.status_alerta === "pagamento" && !item.alerta_dispensado) {
+        group.pior_status_alerta = "pagamento";
       } else if (group.pior_status_alerta === "ok") {
         group.pior_status_alerta = "cartao";
       }
@@ -551,7 +574,7 @@ function SaldoAtivos() {
       const matchesPausados = showPausados || !isPausado;
       const hasPlataforma = filterPlataforma === "all" || group.plataformas.some((p) => p.plataformas?.includes(filterPlataforma));
       const hasStatus = filterStatus === "all" || group.plataformas.some((p) => statusEfetivo(p) === filterStatus || p.status_alerta === filterStatus);
-      const hasCartao = showCartao || group.plataformas.some((p) => p.metodo_pagamento !== "cartao");
+      const hasCartao = showCartao || group.plataformas.some((p) => !ehCartao(p));
       return matchesAgencia && matchesPausados && hasPlataforma && hasStatus && hasCartao;
     });
 
@@ -577,8 +600,8 @@ function SaldoAtivos() {
   const filteredData = resultadoBusca.itens;
 
   const metrics = useMemo(() => {
-    const monitored = data.filter((i) => i.metodo_pagamento !== "cartao");
-    const onCartao = data.filter((i) => i.metodo_pagamento === "cartao");
+    const monitored = data.filter((i) => !ehCartao(i));
+    const onCartao = data.filter((i) => ehCartao(i));
     const uniqueClients = new Set(data.map((i) => i.cliente_id)).size;
     const criticalClient = [...monitored]
       .filter((i) => i.data_prevista_fim && !i.alerta_dispensado && ALERTING.includes(i.status_alerta))
@@ -590,7 +613,7 @@ function SaldoAtivos() {
       saldoTotal: monitored.reduce((acc, curr) => acc + emBRL(curr, curr.saldo_atual_estimado), 0),
       temMoedaEstrangeira: monitored.some((i) => (i.moeda || "BRL") !== "BRL"),
       emAlerta: activeAlerts.filter((i) => i.status_alerta === "alerta").length,
-      criticos: activeAlerts.filter((i) => i.status_alerta === "critico" || i.status_alerta === "zerado").length,
+      criticos: activeAlerts.filter((i) => i.status_alerta === "critico" || i.status_alerta === "zerado" || i.status_alerta === "pagamento").length,
       dispensados: data.filter((i) => ALERTING.includes(i.status_alerta) && i.alerta_dispensado).length,
       totalCartao: onCartao.length,
       criticalClientName: criticalClient?.cliente_nome,
@@ -604,6 +627,7 @@ function SaldoAtivos() {
       case "alerta": return "border-l-amber-500";
       case "critico": return "border-l-red-500";
       case "zerado": return "border-l-red-700";
+      case "pagamento": return "border-l-red-600";
       case "dispensado": return "border-l-zinc-400";
       case "cartao": return "border-l-blue-300";
       default: return "border-l-border";
@@ -616,6 +640,7 @@ function SaldoAtivos() {
       case "alerta": return "bg-amber-500";
       case "critico": return "bg-red-500";
       case "zerado": return "bg-red-700";
+      case "pagamento": return "bg-red-600";
       case "dispensado": return "bg-zinc-400";
       default: return "bg-primary";
     }
@@ -820,7 +845,9 @@ function SaldoAtivos() {
           filteredData.map((group) => {
             const hasMultiple = group.plataformas.length > 1;
             const isPausado = group.status_operacional === "pausado";
-            const isCartaoOnly = group.plataformas.every((p) => p.metodo_pagamento === "cartao");
+            const isCartaoOnly = group.plataformas.every((p) => ehCartao(p));
+            // Recarga manual só faz sentido onde o saldo é estimado
+            const semRecarga = group.plataformas.filter((p) => !ehCartao(p) && p.origem !== "real");
 
             return (
               <Card
@@ -857,9 +884,9 @@ function SaldoAtivos() {
                         <DropdownMenuItem onClick={() => openClientEditor(group.cliente_id)}>
                           <UserCog size={14} className="mr-2" /> Editar cliente
                         </DropdownMenuItem>
-                        {!isCartaoOnly && (
-                          <DropdownMenuItem onClick={() => openRecarga(group.plataformas, undefined, group.cliente_nome, false, group.plataformas.filter((p) => p.metodo_pagamento !== "cartao").length > 1)}>
-                            <ArrowUpCircle size={14} className="mr-2" /> {group.plataformas.filter((p) => p.metodo_pagamento !== "cartao").length > 1 ? "Recarregar plataformas" : "Adicionar recarga"}
+                        {semRecarga.length > 0 && (
+                          <DropdownMenuItem onClick={() => openRecarga(semRecarga, undefined, group.cliente_nome, false, semRecarga.length > 1)}>
+                            <ArrowUpCircle size={14} className="mr-2" /> {semRecarga.length > 1 ? "Recarregar plataformas" : "Adicionar recarga"}
                           </DropdownMenuItem>
                         )}
                         {hasMultiple && (
@@ -884,7 +911,7 @@ function SaldoAtivos() {
                           <p className="text-[10px] text-muted-foreground uppercase font-semibold">Saldo total</p>
                           <p className="text-xl font-bold tracking-tight text-primary">
                             {group.moeda_unica && group.moeda_unica !== "BRL"
-                              ? formatMoeda(group.plataformas.filter((p) => p.metodo_pagamento !== "cartao").reduce((a, p) => a + (p.saldo_atual_estimado || 0), 0), group.moeda_unica)
+                              ? formatMoeda(group.plataformas.filter((p) => !ehCartao(p)).reduce((a, p) => a + (p.saldo_atual_estimado || 0), 0), group.moeda_unica)
                               : formatBRL(group.saldo_total_consolidado)}
                             {!group.moeda_unica && <span className="ml-1 text-[10px] font-normal text-muted-foreground">em R$</span>}
                           </p>
@@ -893,12 +920,12 @@ function SaldoAtivos() {
                           <p className="text-[10px] text-muted-foreground uppercase font-semibold">Verba diária total</p>
                           <p className="text-sm font-bold">
                             {group.moeda_unica && group.moeda_unica !== "BRL"
-                              ? formatMoeda(group.plataformas.filter((p) => p.metodo_pagamento !== "cartao").reduce((a, p) => a + (p.verba_diaria_calc || 0), 0), group.moeda_unica)
+                              ? formatMoeda(group.plataformas.filter((p) => !ehCartao(p)).reduce((a, p) => a + (p.verba_diaria_calc || 0), 0), group.moeda_unica)
                               : formatBRL(group.verba_diaria_total)}<span className="text-[10px] text-muted-foreground font-normal">/dia</span>
                           </p>
                         </div>
                       </div>
-                      {!isCartaoOnly && group.data_prevista_fim_proxima && (
+                      {!isCartaoOnly && semRecarga.length > 0 && group.data_prevista_fim_proxima && (
                         <div className="flex items-center justify-between text-[11px] bg-background/50 p-2 rounded border border-dashed">
                           <span className="flex items-center gap-1.5 text-muted-foreground">
                             <CalendarClock size={12} className="text-amber-500" /> Próximo fim previsto:
@@ -916,7 +943,10 @@ function SaldoAtivos() {
                     {group.plataformas.map((plat) => {
                       const isFilteringThis = filterPlataforma !== "all" && plat.plataformas?.includes(filterPlataforma);
                       const isFilteringOther = filterPlataforma !== "all" && !isFilteringThis;
-                      const isCartao = plat.metodo_pagamento === "cartao";
+                      const isCartao = ehCartao(plat);
+                      const isReal = plat.origem === "real";
+                      const cartaoReal = isCartao && isReal;
+                      const estCartao = estadoCartao(plat);
                       const status = statusEfetivo(plat);
                       const isAlerting = ALERTING.includes(plat.status_alerta);
                       const dias = plat.dias_restantes;
@@ -941,16 +971,23 @@ function SaldoAtivos() {
                               ))}
                               {(plat.moeda || "BRL") !== "BRL" && <Badge variant="outline" className="text-[9px] h-4 py-0">{plat.moeda}</Badge>}
                               {isCartao && <Badge variant="outline" className="text-[9px] h-4 py-0 text-blue-600 border-blue-200">Cartão</Badge>}
+                              {!isCartao && isReal && plat.leitura_tipo === "orcamento_total" && <Badge variant="outline" className="text-[9px] h-4 py-0">Orçamento total</Badge>}
                               {status === "dispensado" && (
                                 <Badge variant="outline" className="text-[9px] h-4 py-0 text-zinc-500 gap-1"><BellOff size={9} /> Alerta dispensado</Badge>
                               )}
                               {status === "zerado" && <Badge className="text-[9px] h-4 py-0 bg-red-700">Zerado</Badge>}
                               {status === "critico" && <Badge className="text-[9px] h-4 py-0 bg-red-500">Crítico</Badge>}
                               {status === "alerta" && <Badge className="text-[9px] h-4 py-0 bg-amber-500">Alerta</Badge>}
+                              {status === "pagamento" && !cartaoReal && <Badge className="text-[9px] h-4 py-0 bg-red-600">{estCartao.rotulo}</Badge>}
+                              {isReal && plat.lido_em && (
+                                <Badge variant="outline" className="text-[9px] h-4 py-0">
+                                  Real · há {minutosDesde(plat.lido_em)} min
+                                </Badge>
+                              )}
                             </div>
 
                             <div className="flex items-center gap-3">
-                              {isCartao ? (
+                              {cartaoReal ? null : isCartao ? (
                                 <span className="text-xs font-semibold text-blue-600 uppercase">Cartão</span>
                               ) : (
                                 <span className="text-sm font-bold">{formatMoeda(plat.saldo_atual_estimado, plat.moeda)}</span>
@@ -971,12 +1008,16 @@ function SaldoAtivos() {
                                   </DropdownMenuItem>
                                   {!isCartao && (
                                     <>
-                                      <DropdownMenuItem onClick={() => openRecarga(group.plataformas, plat)}>
-                                        <Plus size={12} className="mr-2" /> Adicionar recarga
-                                      </DropdownMenuItem>
-                                      <DropdownMenuItem onClick={() => openRecarga([plat], plat, group.cliente_nome, true)}>
-                                        <Scale size={12} className="mr-2" /> Ajustar saldo
-                                      </DropdownMenuItem>
+                                      {!isReal && (
+                                        <>
+                                          <DropdownMenuItem onClick={() => openRecarga(group.plataformas, plat)}>
+                                            <Plus size={12} className="mr-2" /> Adicionar recarga
+                                          </DropdownMenuItem>
+                                          <DropdownMenuItem onClick={() => openRecarga([plat], plat, group.cliente_nome, true)}>
+                                            <Scale size={12} className="mr-2" /> Ajustar saldo
+                                          </DropdownMenuItem>
+                                        </>
+                                      )}
                                       <DropdownMenuItem onClick={() => fetchHistory(plat)}>
                                         <History size={12} className="mr-2" /> Ver histórico
                                       </DropdownMenuItem>
@@ -1002,7 +1043,11 @@ function SaldoAtivos() {
                             </div>
                           </div>
 
-                          {!isCartao ? (
+                          {cartaoReal ? (
+                            <div className={cn("h-10 flex items-center justify-center rounded-md border border-dashed", estCartao.ok ? "bg-emerald-50/50 dark:bg-emerald-950/20" : "bg-red-50 dark:bg-red-950/20")}>
+                              <p className={cn("text-[11px] font-medium", estCartao.ok ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400")}>{estCartao.rotulo}</p>
+                            </div>
+                          ) : isReal ? null : !isCartao ? (
                             <div className="space-y-1.5">
                               <div className="flex justify-between text-[10px] font-medium text-muted-foreground">
                                 <span>
@@ -1041,13 +1086,13 @@ function SaldoAtivos() {
                                 <p className="font-semibold">{formatMoeda((plat.verba_diaria_calc || 0) * 30, plat.moeda)}</p>
                               </div>
                               <div className="space-y-0.5 text-right">
-                                <p className="text-muted-foreground">{isCartao ? "Recargas" : "Total investido"}</p>
-                                <p className="font-semibold">{isCartao ? plat.qtd_recargas : formatMoeda(plat.saldo_total_acumulado, plat.moeda)}</p>
+                                <p className="text-muted-foreground">{isReal ? "Leitura" : isCartao ? "Recargas" : "Total investido"}</p>
+                                <p className="font-semibold">{isReal ? `há ${minutosDesde(plat.lido_em)} min` : isCartao ? plat.qtd_recargas : formatMoeda(plat.saldo_total_acumulado, plat.moeda)}</p>
                               </div>
                             </div>
                           )}
 
-                          {!isCartao && !hasMultiple && (
+                          {!isCartao && !isReal && !hasMultiple && (
                             <Button
                               className="w-full h-8 text-xs gap-2 mt-4"
                               variant="outline"

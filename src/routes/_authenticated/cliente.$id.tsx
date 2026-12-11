@@ -24,6 +24,7 @@ const STATUS_SALDO: Record<string, { rotulo: string; atr?: boolean }> = {
   alerta: { rotulo: "Alerta", atr: true },
   critico: { rotulo: "Crítico", atr: true },
   zerado: { rotulo: "Zerado", atr: true },
+  pagamento: { rotulo: "Pagamento pendente", atr: true },
   sem_recarga: { rotulo: "Sem recarga" },
   cartao: { rotulo: "Cartão" },
 };
@@ -101,7 +102,7 @@ function FichaCliente() {
                   <li key={`${r.operacao_id ?? ""}-${(r.plataformas ?? []).join()}`} className="flex items-baseline justify-between gap-3">
                     <span className="truncate">{(r.plataformas ?? []).join(", ") || "Conta"}{r.operacao_nome && operacoes.length > 1 ? ` · ${r.operacao_nome}` : ""}</span>
                     <span className={cn("shrink-0 text-xs", st.atr ? "hoje-atr" : "text-muted-foreground")}>
-                      {r.dias_restantes != null && r.status_alerta !== "cartao" ? `${r.dias_restantes} d · ` : ""}{st.rotulo}
+                      {r.dias_restantes != null && r.status_alerta !== "cartao" && r.status_alerta !== "pagamento" ? `${r.dias_restantes} d · ` : ""}{st.rotulo}
                     </span>
                   </li>
                 );

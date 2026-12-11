@@ -193,7 +193,7 @@ function AuthenticatedLayout({ session }: { session: any }) {
         const { data, error } = await supabase
           .from("saldo_ads_view" as any)
           .select("*")
-          .in("status_alerta", ["alerta", "critico", "zerado"]);
+          .in("status_alerta", ["alerta", "critico", "zerado", "pagamento"]);
 
         if (error) throw error;
 
@@ -201,7 +201,7 @@ function AuthenticatedLayout({ session }: { session: any }) {
         const rows = ((data as any[]) || []).filter((d) => !d.alerta_dispensado);
         if (rows.length > 0) {
           const sorted = [...rows].sort((a: any, b: any) => {
-            const order: any = { zerado: 0, critico: 1, alerta: 2 };
+            const order: any = { pagamento: 0, zerado: 0, critico: 1, alerta: 2 };
             return (order[a.status_alerta] ?? 99) - (order[b.status_alerta] ?? 99);
           });
           setTopAlert({
@@ -223,6 +223,7 @@ function AuthenticatedLayout({ session }: { session: any }) {
       .channel("top-alerta-global")
       .on("postgres_changes", { event: "*", schema: "public", table: "saldo_ads" }, () => fetchTopAlert())
       .on("postgres_changes", { event: "*", schema: "public", table: "recargas" }, () => fetchTopAlert())
+      .on("postgres_changes", { event: "*", schema: "public", table: "saldo_leituras" }, () => fetchTopAlert())
       .subscribe();
 
     return () => {
@@ -242,6 +243,7 @@ function AuthenticatedLayout({ session }: { session: any }) {
     ALL_LINKS.find((l) => l.to !== "/" && rotaMenu.startsWith(l.to));
 
   const getAlertColor = (status: string) => {
+    if (status === "pagamento") return "bg-red-600";
     if (status === "zerado") return "bg-red-700";
     if (status === "critico") return "bg-red-500";
     return "bg-amber-500";

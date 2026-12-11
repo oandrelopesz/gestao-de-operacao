@@ -17,8 +17,8 @@ import type { EventoGoogle } from "@/lib/agendaEvento";
 
 export const Route = createFileRoute("/_authenticated/hoje")({ component: HojePage });
 
-const ORDEM_SALDO: Record<string, number> = { zerado: 0, critico: 1, alerta: 2 };
-const ROTULO_SALDO: Record<string, string> = { zerado: "Zerado", critico: "Crítico", alerta: "Alerta" };
+const ORDEM_SALDO: Record<string, number> = { pagamento: -1, zerado: 0, critico: 1, alerta: 2 };
+const ROTULO_SALDO: Record<string, string> = { pagamento: "Pagamento pendente", zerado: "Zerado", critico: "Crítico", alerta: "Alerta" };
 
 function HojePage() {
   const hoje = hojeBrasilia();
@@ -69,7 +69,7 @@ function HojePage() {
               id: `${r.cliente_id}-${r.operacao_id ?? ""}-${(r.plataformas ?? []).join()}`,
               texto: r.cliente_nome,
               extra: `${(r.plataformas ?? []).join(", ")} · ${ROTULO_SALDO[r.status_alerta]}`,
-              atr: r.status_alerta === "zerado",
+              atr: r.status_alerta === "zerado" || r.status_alerta === "pagamento",
               cliente: r.cliente_id,
             }))} resto={contas.length - 8} />
           )}
