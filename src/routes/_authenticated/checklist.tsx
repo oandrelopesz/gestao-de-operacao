@@ -4,12 +4,14 @@ import { toast } from "sonner";
 import { ListChecks, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ChecklistCliente } from "@/components/checklist/ChecklistCliente";
 import { TemplatesChecklist } from "@/components/checklist/TemplatesChecklist";
 import { PassosPadrao } from "@/components/checklist/PassosPadrao";
 import { BotaoSincronizarGrupos } from "@/components/relatorios/DestinoEnvio";
 import { useAgencias } from "@/lib/agencias";
+import { percentualConclusao } from "@/lib/checklist";
 import {
   clientesEmOnboarding, diasRestantes, excluirChecklist, listarChecklists, listarPassosPadrao, listarTemplates,
   type ChecklistSalvo, type ClienteOnboarding, type PassoPadrao, type TemplateChecklist,
@@ -106,6 +108,12 @@ function ChecklistPage() {
                   <button key={c.id} type="button" onClick={() => ir("onboarding", c.id)} className="rounded-xl border p-4 text-left hover:bg-muted/50">
                     <span className="block font-medium">{c.nome}</span>
                     <span className="text-xs text-muted-foreground">{label(c.agencia)} · {k ? `${progresso(k)} · atualizado ${dataCurta(k.atualizado_em)}` : "Sem checklist"}</span>
+                    {k && (
+                      <span className="mt-2 flex items-center gap-2">
+                        <Progress value={percentualConclusao(k.passos)} className="h-2" />
+                        <span className="text-xs font-medium tabular-nums">{percentualConclusao(k.passos)}%</span>
+                      </span>
+                    )}
                   </button>
                 );
               })}
