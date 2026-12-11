@@ -1,14 +1,39 @@
 // supabase/functions/saldo-real/index.ts
 // Lê saldo e status de pagamento das contas Meta (só leitura) e grava em saldo_leituras. Chamada pelo pg_cron.
-// POST { bm?: string }. Token por BM em secrets (nome em relatorios_meta_bms.secret); nunca sai desta função.
+// POST { bm?: string } (cron, Meta). Token por BM em secrets (nome em relatorios_meta_bms.secret); nunca sai desta função.
+// POST com cabeçalho x-saldo-key (Google, script do Google Ads): { conta_id, saldo, moeda, pagamento?, tipo?, lido_em? }.
+// Chave única no secret SALDO_GOOGLE_KEY. Só grava conta Google já cadastrada em relatorios_contas. lido_em é aceito e ignorado (vale a hora do servidor).
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.21.0";
-import { acessoLiberado } from "../_comum/acesso.ts";
+import { acessoLiberado, iguais } from "../_comum/acesso.ts";
 import { type ContaMeta, lerConta } from "./mapear.ts";
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const API = `https://graph.facebook.com/${Deno.env.get("META_API_VERSION") || "v24.0"}`;
 const json = (status: number, corpo: unknown) =>
   new Response(JSON.stringify(corpo), { status, headers: { "Content-Type": "application/json; charset=utf-8" } });
+
+const TIPOS = ["prepago", "cartao", "orcamento_total"], PAGTOS = ["ok", "pendente", "graca", "desativada"];
+
+async function ingestGoogle(req: Request, chave: string) {
+  const esperada = Deno.env.get("SALDO_GOOGLE_KEY") || "";
+  if (esperada.length < 32 || !iguais(chave, esperada)) return json(401, { ok: false, erro: "chave inválida" });
+  const b = await req.json().catch(() => null);
+  const contaId = String(b?.conta_id ?? "").replace(/\D/g, "");   // aceita 123-456-7890
+  if (!contaId) return json(400, { ok: false, erro: "conta_id obrigatório" });
+  const saldo = b.saldo === null || b.saldo === undefined ? null : Number(b.saldo);
+  if (saldo !== null && !Number.isFinite(saldo)) return json(400, { ok: false, erro: "saldo inválido" });
+  const tipo = String(b.tipo ?? (saldo === null ? "cartao" : "prepago"));
+  const pagamento = String(b.pagamento ?? "ok");
+  const moeda = String(b.moeda ?? "BRL").toUpperCase();
+  if (!TIPOS.includes(tipo) || !PAGTOS.includes(pagamento) || !/^[A-Z]{3}$/.test(moeda)) return json(400, { ok: false, erro: "tipo, pagamento ou moeda inválido" });
+  if (tipo !== "cartao" && saldo === null) return json(400, { ok: false, erro: "saldo obrigatório fora do cartão" });
+  const comTracos = contaId.replace(/^(\d{3})(\d{3})(\d{4})$/, "$1-$2-$3");   // relatorios_contas guarda 123-456-7890
+  const { data: c } = await sb.from("relatorios_contas").select("id").eq("plataforma", "google").eq("ativa", true).in("conta_id", [contaId, comTracos]).not("cliente_id", "is", null).maybeSingle();
+  if (!c) return json(404, { ok: false, erro: "conta Google não cadastrada" });
+  const { error } = await sb.rpc("saldo_leitura_gravar", { p_conta: c.id, p_tipo: tipo, p_saldo: tipo === "cartao" ? null : saldo, p_moeda: moeda, p_pagamento: pagamento });
+  if (error) return json(500, { ok: false, erro: error.message });
+  return json(200, { ok: true });
+}
 
 type Lido = ContaMeta & { currency?: string };
 
@@ -30,6 +55,8 @@ async function lerContas(token: string): Promise<Record<string, Lido>> {
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json(405, { ok: false, erro: "use POST" });
+  const chaveGoogle = req.headers.get("x-saldo-key");
+  if (chaveGoogle) return ingestGoogle(req, chaveGoogle);
   if (!(await acessoLiberado(req))) return json(401, { ok: false, erro: "acesso negado" });
   const corpo = await req.json().catch(() => ({}));
   let q = sb.from("relatorios_meta_bms").select("bm,secret").eq("ativa", true);

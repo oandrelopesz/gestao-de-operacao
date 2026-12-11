@@ -168,3 +168,37 @@ BEGIN
     res := res || '8:' || (v.alerta_dispensado AND n = 0) || ' ';   -- dispensado: nenhum aviso
     RAISE EXCEPTION 'RESULTADO % (esperado 1..8 true)', res;
 END $t$;
+
+-- BLOCO 6: conta Google (mesmo caminho do script do Google Ads): view casa por cliente + plataforma Google e os alertas valem igual
+-- Usa um saldo_ads real em BRL, vira a plataforma dele para Google e cria a conta Google de teste; tudo é desfeito.
+DO $t$
+DECLARE
+    s UUID; cli UUID; c UUID; res TEXT := ''; n INT; m TEXT; ciclo TEXT; v RECORD;
+BEGIN
+    SELECT sa.id, sa.cliente_id INTO s, cli
+    FROM public.saldo_ads sa
+    JOIN public.saldo_ads_estimado_view e ON e.id = sa.id
+    WHERE e.moeda = 'BRL' AND e.status_alerta NOT IN ('pausado','inativo')
+      AND NOT EXISTS (SELECT 1 FROM public.relatorios_contas r WHERE r.cliente_id = sa.cliente_id AND r.plataforma = 'google')
+    LIMIT 1;
+    UPDATE public.saldo_ads SET plataformas = ARRAY['Google'], alerta_dispensado_em = NULL WHERE id = s;
+    INSERT INTO public.relatorios_contas (cliente_id, plataforma, conta_id, conta_nome) VALUES (cli, 'google', '0000000001', 'TESTE bloco 6') RETURNING id INTO c;
+    SELECT * INTO v FROM public.saldo_ads_view WHERE id = s;
+    res := res || '1:' || (v.origem = 'estimado') || ' ';
+    PERFORM public.saldo_leitura_gravar(c, 'prepago', 150, 'BRL', 'ok');
+    SELECT * INTO v FROM public.saldo_ads_view WHERE id = s;
+    res := res || '2:' || (v.origem = 'real' AND v.saldo_atual_estimado = 150 AND v.status_alerta = 'alerta') || ' ';
+    SELECT count(*), max(p.mensagem), max(p.ciclo) INTO n, m, ciclo FROM public.alertas_saldo_real_pendentes(ARRAY['baixo_agora']) p WHERE p.saldo_ads_id = s;
+    res := res || '3:' || (n = 1 AND m LIKE '%SALDO BAIXO%' AND m LIKE '%150,00%') || ' ';
+    PERFORM public.saldo_leitura_gravar(c, 'prepago', 0, 'BRL', 'ok');
+    SELECT count(*) INTO n FROM public.alertas_saldo_real_pendentes(ARRAY['esgotado']) p WHERE p.saldo_ads_id = s;
+    res := res || '4:' || (n = 1) || ' ';
+    PERFORM public.saldo_leitura_gravar(c, 'cartao', NULL, 'BRL', 'pendente');
+    SELECT * INTO v FROM public.saldo_ads_view WHERE id = s;
+    SELECT count(*) INTO n FROM public.alertas_saldo_real_pendentes(ARRAY['pagamento']) p WHERE p.saldo_ads_id = s;
+    res := res || '5:' || (v.status_alerta = 'pagamento' AND n = 1) || ' ';
+    PERFORM public.saldo_leitura_gravar(c, 'prepago', 5000, 'USD', 'ok');   -- moeda da conta Google converte pela cotação
+    SELECT * INTO v FROM public.saldo_ads_view WHERE id = s;
+    res := res || '6:' || (v.origem = 'real' AND v.status_alerta = 'ok') || ' ';
+    RAISE EXCEPTION 'RESULTADO % (esperado 1..6 true)', res;
+END $t$;
