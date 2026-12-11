@@ -1,6 +1,6 @@
 -- Teste do ajuste de saldo (20261007150000_saldo_ajuste.sql). Rodar no editor SQL do Lovable:
 -- o bloco termina com RAISE EXCEPTION, então tudo é desfeito; o resultado vem no erro
--- ("RESULTADO 1:true ... 7:true"). Usa contas reais só como suporte: troque os ids se elas ganharem recargas.
+-- ("RESULTADO 1:true ... 7:true"). Usa contas reais só como suporte; apaga as recargas delas dentro da transação (desfeito no fim).
 
 DO $t$
 DECLARE
@@ -10,6 +10,8 @@ DECLARE
     v RECORD;
     msg TEXT;
 BEGIN
+    -- 0) isola das recargas reais das contas de suporte (tudo desfeito pelo RAISE no fim)
+    DELETE FROM public.recargas WHERE saldo_ads_id IN (g, m);
     -- 1) recarga 1000 há 5 dias, 100/dia: sobra 500
     INSERT INTO public.recargas (saldo_ads_id, data_recarga, valor) VALUES (g, CURRENT_DATE - 5, 1000);
     res := res || '1:' || (public.calcular_saldo_atual(g, 100) = 500) || ' ';
