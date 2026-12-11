@@ -126,3 +126,45 @@ BEGIN
     res := res || '7:' || (n = 1) || ' ';                                                        -- WhatsApp avisa de novo
     RAISE EXCEPTION 'RESULTADO % (esperado 1..7 true)', res;
 END $t$;
+
+-- BLOCO 5: aviso imediato ao cair abaixo de R$ 200 (baixo_agora) e rotina diária com saldo atual
+DO $t$
+DECLARE
+    s UUID; c UUID; res TEXT := ''; n INT; m TEXT; ciclo TEXT; v RECORD;
+BEGIN
+    SELECT sa.id, rc.id INTO s, c
+    FROM public.saldo_ads sa
+    JOIN public.saldo_ads_estimado_view e ON e.id = sa.id
+    JOIN public.relatorios_contas rc ON rc.cliente_id = sa.cliente_id AND rc.plataforma = 'meta' AND rc.ativa
+    WHERE lower(sa.plataformas[1]) = 'meta' AND e.moeda = 'BRL' AND e.status_alerta NOT IN ('pausado','inativo') LIMIT 1;
+    UPDATE public.saldo_ads SET alerta_dispensado_em = NULL WHERE id = s;
+    DELETE FROM public.alertas_saldo_real_enviados WHERE saldo_ads_id = s;
+    PERFORM public.saldo_leitura_gravar(c, 'prepago', 500, 'BRL', 'ok');
+    SELECT count(*) INTO n FROM public.alertas_saldo_real_pendentes(ARRAY['baixo','baixo_agora']) p WHERE p.saldo_ads_id = s;
+    res := res || '1:' || (n = 0) || ' ';                        -- acima de R$ 200: nada
+    PERFORM public.saldo_leitura_gravar(c, 'prepago', 150, 'BRL', 'ok');   -- cruzou
+    SELECT count(*), max(p.mensagem), max(p.ciclo) INTO n, m, ciclo FROM public.alertas_saldo_real_pendentes(ARRAY['baixo_agora']) p WHERE p.saldo_ads_id = s;
+    res := res || '2:' || (n = 1 AND m LIKE '%SALDO BAIXO%' AND m LIKE '%abaixou de R$ 200%' AND m LIKE '%150,00%' AND m NOT LIKE '%Principal%') || ' ';
+    SELECT count(*) INTO n FROM public.alertas_saldo_real_pendentes(ARRAY['baixo']) p WHERE p.saldo_ads_id = s;
+    res := res || '3:' || (n = 0) || ' ';                        -- acabou de cruzar: a rotina diária espera o aviso imediato
+    PERFORM public.alertas_saldo_real_marcar(s, 'baixo_agora', ciclo, m);
+    PERFORM public.saldo_leitura_gravar(c, 'prepago', 120, 'BRL', 'ok');   -- segue caindo no mesmo ciclo
+    SELECT count(*) INTO n FROM public.alertas_saldo_real_pendentes(ARRAY['baixo_agora']) p WHERE p.saldo_ads_id = s;
+    res := res || '4:' || (n = 0) || ' ';                        -- não repete
+    UPDATE public.saldo_leituras SET ok_em = now() - interval '1 hour' WHERE conta = c;   -- simula o tempo passando
+    SELECT count(*) INTO n FROM public.alertas_saldo_real_pendentes(ARRAY['baixo']) p WHERE p.saldo_ads_id = s;
+    res := res || '5:' || (n = 0) || ' ';                        -- imediato saiu há menos de 12 h: sem diário
+    UPDATE public.alertas_saldo_real_enviados SET enviado_em = now() - interval '13 hours' WHERE saldo_ads_id = s AND tipo = 'baixo_agora';
+    SELECT count(*), max(p.mensagem) INTO n, m FROM public.alertas_saldo_real_pendentes(ARRAY['baixo']) p WHERE p.saldo_ads_id = s;
+    res := res || '6:' || (n = 1 AND m LIKE '%Saldo atual lido do%' AND m LIKE '%120,00%' AND m LIKE '%Segue abaixo de R$ 200%') || ' ';
+    PERFORM public.saldo_leitura_gravar(c, 'prepago', 500, 'BRL', 'ok');   -- recarga
+    UPDATE public.saldo_leituras SET ok_em = now() + interval '1 second' WHERE conta = c;   -- now() é fixo na transação: simula o tempo passando
+    PERFORM public.saldo_leitura_gravar(c, 'prepago', 150, 'BRL', 'ok');   -- caiu de novo
+    SELECT count(*) INTO n FROM public.alertas_saldo_real_pendentes(ARRAY['baixo_agora']) p WHERE p.saldo_ads_id = s;
+    res := res || '7:' || (n = 1) || ' ';                        -- ciclo novo: avisa de novo
+    UPDATE public.saldo_ads SET alerta_dispensado_em = now() WHERE id = s;
+    SELECT * INTO v FROM public.saldo_ads_view WHERE id = s;
+    SELECT count(*) INTO n FROM public.alertas_saldo_real_pendentes(ARRAY['baixo','baixo_agora','esgotado','pagamento']) p WHERE p.saldo_ads_id = s;
+    res := res || '8:' || (v.alerta_dispensado AND n = 0) || ' ';   -- dispensado: nenhum aviso
+    RAISE EXCEPTION 'RESULTADO % (esperado 1..8 true)', res;
+END $t$;
