@@ -130,6 +130,8 @@ function TranscritorPage() {
       if (envio?.erro && !logado) return { ...base, etapa: "Aguardando você entrar com o Google (botão acima) — o envio continua sozinho", progresso: envio.progresso, semPausa: true };
       if (envio?.erro) return { ...base, etapa: `Envio parou (${envio.erro}) — cancele e envie de novo`, progresso: envio.progresso, semPausa: true };
       if (!envio) return { ...base, etapa: "Envio interrompido (a página foi recarregada ou fechada) — cancele e envie de novo", progresso: null, semPausa: true };
+      if (envio.fase === "espera") return { ...base, etapa: "Na espera para enviar (vai um de cada vez)", progresso: null, semPausa: true };
+      if (envio.fase === "preparando") return { ...base, etapa: `Preparando o áudio ${Math.round(envio.progresso * 100)}%`, progresso: envio.progresso, semPausa: true };
       return { ...base, etapa: `Enviando ${Math.round(envio.progresso * 100)}%`, progresso: envio.progresso, semPausa: true };
     }
     if (t.status === "baixando") return { ...base, etapa: t.origem === "link" ? "Baixando o link" : "Preparando o áudio", progresso: null };

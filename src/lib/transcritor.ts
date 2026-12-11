@@ -90,6 +90,42 @@ export async function criarDeArquivo(arquivo: File, nome?: string): Promise<stri
   return data.id as string;
 }
 
+export async function atualizarTamanho(id: string, tamanho: number): Promise<void> {
+  const { error } = await tabela().update({ tamanho }).eq("id", id).eq("status", "enviando");
+  if (error) throw error;
+}
+
+const MEDIABUNNY = "https://cdn.jsdelivr.net/npm/mediabunny@1.61.0/+esm";
+
+/**
+ * Vídeo: tira só o áudio no navegador (WAV mono 16 kHz sem perdas, o mesmo formato que o servidor
+ * usaria) e o envio cai de centenas de MB para poucos. Mesmo texto no fim. Qualquer falha ou ganho
+ * pequeno devolve null e o arquivo original segue.
+ */
+export async function extrairAudio(arquivo: File, onProgresso?: (fracao: number) => void): Promise<File | null> {
+  if (tipoDeArquivo(arquivo.name, arquivo.type) !== "video") return null;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const mb: any = await import(/* @vite-ignore */ MEDIABUNNY);
+    const input = new mb.Input({ source: new mb.BlobSource(arquivo), formats: mb.ALL_FORMATS });
+    const output = new mb.Output({ format: new mb.WavOutputFormat(), target: new mb.BufferTarget() });
+    const conversao = await mb.Conversion.init({
+      input,
+      output,
+      video: { discard: true },
+      audio: { numberOfChannels: 1, sampleRate: 16000, codec: "pcm-s16" },
+    });
+    if (!conversao.isValid) return null;
+    conversao.onProgress = (p: number) => onProgresso?.(p);
+    await conversao.execute();
+    const buffer: ArrayBuffer | null = output.target.buffer;
+    if (!buffer || buffer.byteLength < 1000 || buffer.byteLength >= arquivo.size) return null;
+    return new File([buffer], arquivo.name.replace(/\.[^.]+$/, "") + ".wav", { type: "audio/wav" });
+  } catch {
+    return null;
+  }
+}
+
 /** Sem login do Google na aba: a página mostra o botão e retoma o envio depois. */
 export class SemLoginGoogle extends Error {
   constructor() {

@@ -2,9 +2,18 @@
 // aba do navegador em segundo plano, e a página mostra o progresso de novo quando volta.
 import { useSyncExternalStore } from "react";
 import { toast } from "sonner";
-import { SemLoginGoogle, enviarArquivo, traduzErroTranscritor } from "@/lib/transcritor";
+import { SemLoginGoogle, atualizarTamanho, enviarArquivo, extrairAudio, traduzErroTranscritor } from "@/lib/transcritor";
 
-export interface Envio { progresso: number; erro: string | null; semLogin: boolean; controle: AbortController; arquivo: File }
+export type FaseEnvio = "espera" | "preparando" | "enviando";
+export interface Envio { progresso: number; fase: FaseEnvio; erro: string | null; semLogin: boolean; controle: AbortController; arquivo: File; pronto?: File }
+
+// Vários de uma vez derrubavam as conexões (o navegador dividia a internet entre todos e o servidor
+// recebia "aborted"): só uns poucos andam juntos, o resto espera a vez.
+const SIMULTANEOS = 2;
+let ativos = 0;
+const espera: (() => void)[] = [];
+const pegarVaga = () => (ativos < SIMULTANEOS ? (ativos++, Promise.resolve()) : new Promise<void>((ok) => espera.push(ok)));
+const soltarVaga = () => { const prox = espera.shift(); if (prox) prox(); else ativos--; };
 
 let envios: Record<string, Envio> = {};
 const ouvintes = new Set<() => void>();
@@ -19,11 +28,30 @@ const remover = (ids: string[]) => mudar((atual) => Object.fromEntries(Object.en
 
 export const enviosEmAndamento = () => Object.values(envios).some((e) => !e.erro && e.progresso < 1);
 
-/** Envia em segundo plano. O Web Lock segura a aba para o Chrome não congelá-la no meio do envio. */
+/** Envia em segundo plano (no máximo ${SIMULTANEOS} por vez). O Web Lock segura a aba para o Chrome não congelá-la no meio do envio. */
 export function iniciarEnvio(id: string, arquivo: File) {
   const controle = new AbortController();
-  mudar((atual) => ({ ...atual, [id]: { progresso: 0, erro: null, semLogin: false, controle, arquivo } }));
-  const envio = enviarArquivo(id, arquivo, { signal: controle.signal, onProgresso: (p) => atualizar(id, { progresso: p }) });
+  const pronto = envios[id]?.pronto; // retomada: reaproveita o áudio já preparado (o servidor continua de onde parou)
+  mudar((atual) => ({ ...atual, [id]: { progresso: 0, fase: "espera", erro: null, semLogin: false, controle, arquivo, pronto } }));
+  const executar = async () => {
+    await pegarVaga();
+    try {
+      controle.signal.throwIfAborted();
+      let alvo = envios[id]?.pronto;
+      if (!alvo) {
+        atualizar(id, { fase: "preparando", progresso: 0 });
+        alvo = (await extrairAudio(arquivo, (p) => atualizar(id, { progresso: p }))) ?? arquivo;
+        controle.signal.throwIfAborted();
+        if (alvo !== arquivo) await atualizarTamanho(id, alvo.size);
+        atualizar(id, { pronto: alvo });
+      }
+      atualizar(id, { fase: "enviando", progresso: 0 });
+      await enviarArquivo(id, alvo, { signal: controle.signal, onProgresso: (p) => atualizar(id, { progresso: p }) });
+    } finally {
+      soltarVaga();
+    }
+  };
+  const envio = executar();
   // ponytail: Web Lock só evita o congelamento da aba; fechar a aba ainda perde o envio (o aviso do beforeunload cobre)
   navigator.locks?.request(`transcritor-envio-${id}`, () => envio.catch(() => {})).catch(() => {});
   envio
