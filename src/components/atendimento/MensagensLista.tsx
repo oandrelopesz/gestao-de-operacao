@@ -75,12 +75,15 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
 
   const carregar = useCallback(async () => {
     try {
-      const [c, o, d, a] = await Promise.all([listarClientes(), t("atendimento_ocultos").select("cliente_id"), t("relatorios_envio_destinos").select("cliente_id, jid, nome, tipo"), t("atendimento_sugestoes").select("cliente_id, agendada_para").eq("estado", "agendada").not("cliente_id", "is", null).not("agendada_para", "is", null).order("agendada_para")]);
+      const [c, o, d, a, rel] = await Promise.all([listarClientes(), t("atendimento_ocultos").select("cliente_id"), t("relatorios_envio_destinos").select("cliente_id, jid, nome, tipo"), t("atendimento_sugestoes").select("cliente_id, agendada_para").eq("estado", "agendada").not("cliente_id", "is", null).not("agendada_para", "is", null).order("agendada_para"), t("relatorios_envio_agendamentos").select("quando, clientes").eq("estado", "agendado")]);
       if (d.error) throw d.error;
       if (o.error) throw o.error;
       if (a.error) throw a.error;
       const ag: Record<string, string[]> = {};
       for (const r of a.data ?? []) (ag[r.cliente_id] ??= []).push(r.agendada_para);
+      // relatórios agendados na aba Relatórios também contam como mensagem agendada do cliente
+      for (const r of rel.data ?? []) for (const id of r.clientes ?? []) (ag[id] ??= []).push(r.quando);
+      for (const k in ag) ag[k].sort();
       setAgendadas(ag);
       setClientes(c); setOcultos(new Set((o.data ?? []).map((r: any) => r.cliente_id)));
       setDestinos(Object.fromEntries((d.data ?? []).map((r: any) => [r.cliente_id, { jid: r.jid, nome: r.nome, tipo: r.tipo }])));
