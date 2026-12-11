@@ -53,6 +53,7 @@ test("mensagem no formato do WhatsApp", () => {
   });
   assert.equal(texto, [
     "🦅 *CHECKLIST DE PRÓXIMOS PASSOS - DR. EDUARDO SOUSA*",
+    "0% 🟩🟩⬜⬜⬜⬜⬜⬜⬜⬜ 100%\nPorcentagem de conclusão do onboarding: 20%",
     "*Da parte da Effect:*",
     "🔵 *Campanhas ativas.*\n- _Concluído_ ✅\n🔵 *Criar e enviar o planejamento estratégico do projeto.*\n- *Prazo*: _até 09/12_",
     "*Da parte do Dr Eduardo:*",
@@ -62,7 +63,7 @@ test("mensagem no formato do WhatsApp", () => {
 
 test("sem águia e seção vazia some", () => {
   const texto = montarMensagem({ cliente: "Loja X", aguia: false, tituloNossa: "Da parte da Alt:", tituloCliente: "Da parte da Loja X:", passos: [p("nossa", "Passo.")] });
-  assert.equal(texto, "*CHECKLIST DE PRÓXIMOS PASSOS - LOJA X*\n\n*Da parte da Alt:*\n\n🔵 *Passo.*");
+  assert.equal(texto, "*CHECKLIST DE PRÓXIMOS PASSOS - LOJA X*\n\n0% ⬜⬜⬜⬜⬜⬜⬜⬜⬜⬜ 100%\nPorcentagem de conclusão do onboarding: 0%\n\n*Da parte da Alt:*\n\n🔵 *Passo.*");
 });
 
 const PADROES: PassoTemplate[] = [
@@ -126,5 +127,5 @@ test("prazo sem data: texto livre na mensagem e fora da ordem por data", () => {
     p("nossa", "Sem texto", { semData: true }),
     p("nossa", "Pronto", { semData: true, prazoLivre: "x", concluido: true }),
   ] });
-  assert.equal(txt, "*CHECKLIST DE PRÓXIMOS PASSOS - X*\n\n*N:*\n\n🔵 *Pronto*\n- _Concluído_ ✅\n🔵 *Edição de vídeo*\n- *Prazo*: _depende do cliente_\n🔵 *Sem texto*");
+  assert.equal(txt, "*CHECKLIST DE PRÓXIMOS PASSOS - X*\n\n0% 🟩🟩🟩⬜⬜⬜⬜⬜⬜⬜ 100%\nPorcentagem de conclusão do onboarding: 33%\n\n*N:*\n\n🔵 *Pronto*\n- _Concluído_ ✅\n🔵 *Edição de vídeo*\n- *Prazo*: _depende do cliente_\n🔵 *Sem texto*");
 });

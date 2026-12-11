@@ -78,8 +78,20 @@ export function prazoDeTexto(txt: string, hoje = new Date()): string | null {
   return null;
 }
 
+/** Percentual de passos concluídos (as duas partes somadas; só passos com texto). */
+export const percentualConclusao = (passos: Passo[]): number => {
+  const v = passos.filter((p) => limpar(p.texto));
+  return v.length ? Math.round((v.filter((p) => p.concluido).length / v.length) * 100) : 0;
+};
+
+/** "0% 🟩🟩⬜… 100%" (10 quadrinhos: cabe numa linha do WhatsApp) e, logo abaixo, a linha da porcentagem. */
+export function barraProgresso(pct: number): string {
+  const cheios = Math.round(pct / 10);
+  return `0% ${"🟩".repeat(cheios)}${"⬜".repeat(10 - cheios)} 100%\nPorcentagem de conclusão do onboarding: ${pct}%`;
+}
+
 export function montarMensagem(d: DadosMensagem): string {
-  const blocos = [`${d.aguia ? "🦅 " : ""}*CHECKLIST DE PRÓXIMOS PASSOS - ${limpar(d.cliente).toLocaleUpperCase("pt-BR")}*`];
+  const blocos = [`${d.aguia ? "🦅 " : ""}*CHECKLIST DE PRÓXIMOS PASSOS - ${limpar(d.cliente).toLocaleUpperCase("pt-BR")}*`, barraProgresso(percentualConclusao(d.passos))];
   for (const [parte, titulo, bola] of [["nossa", d.tituloNossa, "🔵"], ["cliente", d.tituloCliente, "⚪"]] as const) {
     const passos = ordenar(d.passos.filter((p) => p.parte === parte && limpar(p.texto)));
     if (!passos.length) continue;
