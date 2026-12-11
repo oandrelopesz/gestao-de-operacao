@@ -23,6 +23,7 @@ import {
   Scale,
 } from "lucide-react";
 import { Pause, Play } from "lucide-react";
+import { PromptContaSaldoDialog } from "@/components/saldo/PromptContaSaldoDialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -241,6 +242,7 @@ function SaldoAtivos() {
   const [sortBy, setSortBy] = useEstadoF5<string>("ordem", "dias_restantes");
   const { cliente_id: searchClientId, highlight: searchHighlight } = Route.useSearch() as any;
 
+  const [promptContaOpen, setPromptContaOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [clientModalOpen, setClientModalOpen] = useState(false);
   const [recargaModalOpen, setRecargaModalOpen] = useState(false);
@@ -663,6 +665,10 @@ function SaldoAtivos() {
           <p className="text-muted-foreground">Cada recarga recalcula o saldo e a data prevista de término; você é avisado 3 dias antes.</p>
         </div>
         <div className="flex gap-2">
+          <Button variant="outline" className="gap-2" onClick={() => setPromptContaOpen(true)}>
+            <Plus size={16} /> Conectar conta
+          </Button>
+          <PromptContaSaldoDialog aberto={promptContaOpen} onFechar={() => setPromptContaOpen(false)} />
           {activeAlerts.length > 0 && (
             <Button variant="outline" className="gap-2" onClick={() => setConfirmDismissAll(true)}>
               <BellOff size={16} /> Zerar alertas ({activeAlerts.length})
