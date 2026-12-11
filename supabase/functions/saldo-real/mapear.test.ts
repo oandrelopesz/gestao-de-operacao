@@ -26,3 +26,12 @@ test("status de pagamento: 3 pendente, 9 graça, 2 desativada, resto ok", () => 
   assert.equal(lerConta({ account_status: 1 }).pagamento, "ok");
   assert.equal(lerConta({ account_status: 101 }).pagamento, "ok");
 });
+test("texto de saldo manda sobre spend_cap - amount_spent (pré-pago real)", () => {
+  const l = lerConta({ account_status: 1, spend_cap: "50000", amount_spent: "12345", is_prepay_account: true, funding_source_details: { type: 20, display_string: "Saldo disponível (R$249,69 BRL)" } });
+  assert.deepEqual([l.tipo, l.saldo], ["prepago", 249.69]);
+});
+test("cartão com saldo recarregado por Pix vira pré-pago com o saldo do texto", () => {
+  const l = lerConta({ account_status: 1, spend_cap: "0", funding_source_details: { display_string: "Saldo disponível (R$1.234,56)" } });
+  assert.deepEqual([l.tipo, l.saldo], ["prepago", 1234.56]);
+  assert.equal(lerConta({ spend_cap: "0", funding_source_details: { display_string: "Visa ····1234" } }).tipo, "cartao");
+});

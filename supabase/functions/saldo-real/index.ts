@@ -38,11 +38,11 @@ async function ingestGoogle(req: Request, chave: string) {
 type Lido = ContaMeta & { currency?: string };
 
 /** Lista as contas que o token enxerga (`me/adaccounts`), paginando pelo cursor. `?ids=` não existe mais na v26+. O token vai no cabeçalho e é apagado de qualquer erro. */
-async function lerContas(token: string): Promise<Record<string, Lido>> {
+async function lerContas(token: string, campos = "account_id,account_status,spend_cap,amount_spent,is_prepay_account,currency"): Promise<Record<string, Lido>> {
   const out: Record<string, Lido> = {};
   let after = "";
   for (let pag = 0; pag < 20; pag++) {
-    const q = new URLSearchParams({ limit: "200", fields: "account_id,account_status,spend_cap,amount_spent,is_prepay_account,currency", ...(after ? { after } : {}) });
+    const q = new URLSearchParams({ limit: "200", fields: campos, ...(after ? { after } : {}) });
     const r = await fetch(`${API}/me/adaccounts?${q}`, { headers: { Authorization: `Bearer ${token}` } });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(`Meta ${r.status} código ${j?.error?.code ?? "?"}: ${String(j?.error?.message ?? "sem detalhe").split(token).join("***")}`);
@@ -73,6 +73,10 @@ Deno.serve(async (req) => {
     const { data: contas } = await sb.from("relatorios_contas").select("id,conta_id").eq("plataforma", "meta").eq("ativa", true).eq("grupo", bm).not("cliente_id", "is", null);
     try {
       const lidos = await lerContas(token);
+      // Texto "Saldo disponível" (pré-pago e Pix/boleto). Pede à parte: sem a permissão, a leitura principal segue pela fórmula do cap.
+      const fundos = await lerContas(token, "account_id,funding_source_details{type,display_string}").catch(() => ({} as Record<string, Lido>));
+      for (const [id, f] of Object.entries(fundos)) if (lidos[id]) lidos[id].funding_source_details = f.funding_source_details;
+      if (!Object.keys(fundos).length) r.erros.push({ conta: "*", erro: "funding_source_details indisponível para o token" });
       for (const c of contas ?? []) {
         const d = lidos[c.conta_id];
         if (!d) { const e = "conta não veio na resposta da Meta"; r.erros.push({ conta: c.conta_id, erro: e }); await sb.rpc("saldo_leitura_erro", { p_conta: c.id, p_erro: e }); continue; }
