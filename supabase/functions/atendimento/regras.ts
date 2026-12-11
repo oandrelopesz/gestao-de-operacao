@@ -12,6 +12,8 @@ const falha = (erro: string): { ok: false; erro: string } => ({ ok: false, erro 
 const txt = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
 export const norm = (s: string) => s.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+/** Chave para casar nome de grupo: ignora emoji, pontuação e espaços a mais (o Grok e o WhatsApp divergem nisso). */
+export const chaveGrupo = (s: string) => norm(s).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 export function jidDeTelefone(t: unknown): string | null {
   let d = String(t ?? "").replace(/\D/g, "");

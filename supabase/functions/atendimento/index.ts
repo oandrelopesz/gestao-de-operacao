@@ -9,7 +9,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.21.0";
 import { acessoLiberado, iguais } from "../_comum/acesso.ts";
 import { evo, instAviso, instBusiness } from "../_comum/evolution.ts";
 import {
-  agenciaDaEtiqueta, assinaturaEnvio, avisoAlerta, avisoRodada, casarCliente, chatCoberto, chatsDoDia, casarMencoes, duplicado, esperaAte, jidDeTelefone, norm, pausaAleatoria, planoDeEnvio, resumoLote,
+  agenciaDaEtiqueta, assinaturaEnvio, chaveGrupo, avisoAlerta, avisoRodada, casarCliente, chatCoberto, chatsDoDia, casarMencoes, duplicado, esperaAte, jidDeTelefone, norm, pausaAleatoria, planoDeEnvio, resumoLote,
   numerosInventados, validarAlerta, validarAnexos, validarResolvido, validarSugestoes, type Anexo, type Passo,
 } from "./regras.ts";
 
@@ -65,13 +65,13 @@ async function porSugestoes(c: any): Promise<Response> {
     sb.from("atendimento_contatos").select("chat_nome, jid"),
   ]);
   const grupos = new Map<string, string[]>();
-  for (const g of gr.data ?? []) grupos.set(norm(g.nome), [...(grupos.get(norm(g.nome)) ?? []), g.jid]);
+  for (const g of gr.data ?? []) grupos.set(chaveGrupo(g.nome), [...(grupos.get(chaveGrupo(g.nome)) ?? []), g.jid]);
   const contatos = new Map<string, string>((ct.data ?? []).map((x: any) => [x.chat_nome, x.jid]));
   const cobertos = await cobertosHoje(sb).catch(() => []); // trava caso o Grok não consulte o "pular"
   const semDestino: string[] = [], faltaTelefone: string[] = [], puladas: string[] = [];
   const linhas: any[] = [];
   for (const it of itens) {
-    const achados = it.tipo === "grupo" ? grupos.get(norm(it.chat)) ?? [] : [];
+    const achados = it.tipo === "grupo" ? grupos.get(chaveGrupo(it.chat)) ?? [] : [];
     const jid = it.tipo === "grupo" ? (achados.length === 1 ? achados[0] : null) : jidDeTelefone(it.telefone) ?? contatos.get(norm(it.chat)) ?? null;
     if (chatCoberto(cobertos, jid, it.chat)) { puladas.push(it.chat); continue; }
     if (!jid) (it.tipo === "grupo" ? semDestino : faltaTelefone).push(it.chat);
@@ -116,7 +116,7 @@ async function porAlerta(c: any): Promise<Response> {
   ]);
   let jid: string | null = jidDeTelefone(a.telefone) ?? ct.data?.[0]?.jid ?? null;
   if (!jid && a.chat_tipo === "grupo") {
-    const achados = (gr.data ?? []).filter((g: any) => norm(g.nome) === norm(a.chat));
+    const achados = (gr.data ?? []).filter((g: any) => chaveGrupo(g.nome) === chaveGrupo(a.chat));
     jid = achados.length === 1 ? achados[0].jid : null;
   }
   if (!jid) {

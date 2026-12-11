@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  norm, jidDeTelefone, casarCliente, validarSugestoes, validarAlerta, validarResolvido, casarMencoes,
+  norm, chaveGrupo, jidDeTelefone, casarCliente, validarSugestoes, validarAlerta, validarResolvido, casarMencoes,
   duplicado, avisoRodada, avisoAlerta, resumoLote, pausaAleatoria, esperaAte, LINK, chatsDoDia, chatCoberto,
 } from "./regras.ts";
 
@@ -198,4 +198,9 @@ test("validarAnexos guarda a legenda aparada e recusa legenda gigante; assinatur
   assert.equal(validarAnexos([{ ...base, legenda: "x".repeat(1001) }]).ok, false);
   const a = { nome: "a.jpg", tamanho: 1, documento: false };
   assert.notEqual(assinaturaEnvio("", [{ ...a, legenda: "um" }]), assinaturaEnvio("", [{ ...a, legenda: "dois" }]));
+});
+
+test("chaveGrupo: emoji, pontuação e espaços não separam o mesmo grupo", () => {
+  assert.equal(chaveGrupo("Effect + Dr. Felipe Pinheiro 🦅"), chaveGrupo("Effect + Dr. Felipe  Pinheiro"));
+  assert.notEqual(chaveGrupo("Effect + Dr. Ariel"), chaveGrupo("Effect + Dra. Ariel"));
 });

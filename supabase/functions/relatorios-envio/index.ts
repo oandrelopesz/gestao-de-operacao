@@ -12,6 +12,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.21.0";
 import { acessoLiberado } from "../_comum/acesso.ts";
 import { evo as evoBase, instBusiness } from "../_comum/evolution.ts";
 import { gerarParaCliente } from "./gerar.ts";
+import { chaveGrupo } from "../atendimento/regras.ts";
 import { montarMensagens, type BlocoEnvio, type MensagemEnvio } from "../_shared/relatoriosEnvioBlocos.ts";
 
 const cors = {
@@ -36,9 +37,16 @@ async function atualizarGrupos() {
     const { error } = await sb.from("relatorios_envio_grupos").upsert(linhas.slice(i, i + 200));
     if (error) throw error;
   }
-  // grupos que o número não participa mais saem do cache
+  // grupos que o número não participa mais saem do cache (lista vazia ou bem menor que o cache = resposta incompleta da Evolution: não apaga nada)
   const ids = linhas.map((l) => l.jid);
-  if (ids.length) await sb.from("relatorios_envio_grupos").delete().not("jid", "in", `(${ids.map((x) => `"${x}"`).join(",")})`);
+  const { count: antes } = await sb.from("relatorios_envio_grupos").select("jid", { count: "exact", head: true });
+  if (ids.length && ids.length >= (antes ?? 0) * 0.8) await sb.from("relatorios_envio_grupos").delete().not("jid", "in", `(${ids.map((x) => `"${x}"`).join(",")})`);
+  // sugestão de grupo que ficou sem destino porque o grupo era novo demais para o cache: casa agora, só se o nome for único
+  const { data: soltas } = await sb.from("atendimento_sugestoes").select("id, chat_nome").eq("estado", "pendente").eq("chat_tipo", "grupo").is("jid", null);
+  for (const s of soltas ?? []) {
+    const achados = linhas.filter((l) => chaveGrupo(l.nome) === chaveGrupo(s.chat_nome));
+    if (achados.length === 1) await sb.from("atendimento_sugestoes").update({ jid: achados[0].jid }).eq("id", s.id).is("jid", null);
+  }
 }
 
 const dorme = (ms: number) => new Promise((r) => setTimeout(r, ms));
