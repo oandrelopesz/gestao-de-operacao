@@ -11,7 +11,9 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { ehSecao, type Secao } from "@/lib/adminSecoes";
+import { AdminNav } from "@/components/admin/AdminNav";
 import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
@@ -50,29 +52,6 @@ import { LinksTemasCard } from "@/components/links/TemasLinks";
 import { GlossarioCard } from "@/components/transcritor/GlossarioCard";
 import { MemoriaTermosCard } from "@/components/transcritor/MemoriaTermosCard";
 import { NotasTemasCard } from "@/components/notas/TemasNotas";
-
-// Seções do Admin, uma por aba do sistema (?secao= na URL)
-const SECOES = [
-  { id: "geral", label: "Geral" },
-  { id: "demandas", label: "Demandas" },
-  { id: "ideias", label: "Ideias" },
-  { id: "onboarding", label: "Onboarding" },
-  { id: "roadmap", label: "Roadmap" },
-  { id: "links", label: "Links" },
-  { id: "notas", label: "Notas" },
-  { id: "pdfs", label: "Arquivos" },
-  { id: "ver-depois", label: "Ver depois" },
-  { id: "livros", label: "Livros" },
-  { id: "cursos", label: "Cursos" },
-  { id: "transcritor", label: "Transcritor" },
-  { id: "swipe", label: "Swipe file" },
-  { id: "habilidades", label: "Habilidades" },
-  { id: "instagram", label: "Instagram" },
-] as const;
-
-type Secao = (typeof SECOES)[number]["id"];
-
-const ehSecao = (v: unknown): v is Secao => SECOES.some((s) => s.id === v);
 
 type AdminSearch = { secao?: Secao; google_connected?: string; google_error?: string };
 
@@ -637,22 +616,16 @@ function AdminPage() {
   const plataformasOrdenadas = [...todasPlataformas].sort((a, b) => a.ordem - b.ordem);
 
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6 max-w-6xl">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Admin</h1>
         <p className="text-muted-foreground">Configurações do sistema, organizadas pela aba que cada uma afeta.</p>
       </div>
 
-      <Tabs value={secao} onValueChange={(v) => navigate({ search: { secao: v as Secao }, replace: true })}>
-        <div className="-mx-4 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
-          <TabsList className="w-max max-w-none justify-start">
-            {SECOES.map((s) => (
-              <TabsTrigger key={s.id} value={s.id}>{s.label}</TabsTrigger>
-            ))}
-          </TabsList>
-        </div>
+      <Tabs value={secao} onValueChange={(v) => navigate({ search: { secao: v as Secao }, replace: true })} className="md:flex md:items-start md:gap-6">
+        <AdminNav secao={secao} onChange={(x) => navigate({ search: { secao: x }, replace: true })} />
 
-        <div className="mt-4">
+        <div className="mt-4 min-w-0 flex-1 md:mt-0">
           <TabsContent value="geral" className="mt-0 space-y-6">
             <MenuAdminCard />
 
