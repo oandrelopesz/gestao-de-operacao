@@ -35,3 +35,9 @@ export async function excluirTaxa(id: string): Promise<void> {
   const { error } = await tabela().delete().eq("id", id);
   if (error) throw error;
 }
+
+/** Edita um template pelo id (nome, taxa e método). Nome repetido falha pela chave única do banco. */
+export async function atualizarTaxa(id: string, campos: Omit<TaxaTemplate, "id">): Promise<void> {
+  const { error } = await tabela().update({ nome: campos.nome.trim(), taxa: campos.taxa, metodo: campos.metodo }).eq("id", id);
+  if (error) throw error;
+}

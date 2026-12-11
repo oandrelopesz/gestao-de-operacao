@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { CalendarClock, CheckSquare, Headset, Loader2, Sparkles, Search, Send, Trash2, X } from "lucide-react";
@@ -18,7 +18,10 @@ import { useBusca } from "@/lib/useBusca";
 import { cn } from "@/lib/utils";
 import { agendarSugestoes, descartar, listarAlertas, listarGrupos, listarSugestoes, melhorarTexto, type Alerta, type Sugestao } from "@/lib/atendimentoApi";
 
-export const Route = createFileRoute("/_authenticated/atendimento")({ component: Atendimento });
+export const Route = createFileRoute("/_authenticated/atendimento")({
+  validateSearch: (s: Record<string, unknown>): { config?: "clientes" } => ({ config: s.config === "clientes" ? "clientes" : undefined }),
+  component: Atendimento,
+});
 
 type Filtro = "pendentes" | "agendadas" | "falharam" | "historico";
 const FILTROS: { id: Filtro; nome: string; estados: Sugestao["estado"][] }[] = [
@@ -38,6 +41,14 @@ function Atendimento() {
   const [erro, setErro] = useState<string | null>(null);
 
   const [aba, setAba] = useEstadoF5<"sugestoes" | "mensagens" | "alertas" | "clientes">("aba", "sugestoes");
+  // Atalho vindo do Admin (/atendimento?config=clientes): abre a subaba Clientes e limpa o parâmetro.
+  const { config } = Route.useSearch();
+  const irPara = useNavigate({ from: "/atendimento" });
+  useEffect(() => {
+    if (config !== "clientes") return;
+    setAba("clientes");
+    void irPara({ search: {}, replace: true });
+  }, [config, setAba, irPara]);
   const [agencia, setAgencia] = useEstadoF5("agencia", "Todas");
   const [estado, setEstado] = useEstadoF5<Filtro>("estado", "pendentes");
   const [busca, setBusca] = useEstadoF5("busca", "");

@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { BarChart3, BookOpen, FileBarChart, EyeOff, FileText, ListChecks, Pencil, Plug, Plus, RefreshCw, Search, Settings, Sparkles, Clock, type LucideIcon } from "lucide-react";
@@ -29,7 +29,12 @@ import { comparativo, hojeSP, segundaDe } from "@/lib/relatoriosPeriodo";
 import { cn } from "@/lib/utils";
 import { useEstadoF5 } from "@/lib/estadoF5";
 
-export const Route = createFileRoute("/_authenticated/relatorios")({ component: RelatoriosPage });
+export const Route = createFileRoute("/_authenticated/relatorios")({
+  validateSearch: (s: Record<string, unknown>): { config?: "metricas" | "ocultar" } => ({
+    config: s.config === "metricas" || s.config === "ocultar" ? s.config : undefined,
+  }),
+  component: RelatoriosPage,
+});
 
 const SEM_OCULTOS = { clientes: new Set<string>(), agencias: new Set<string>(), desativados: new Set<string>() };
 const ORDENS = {
@@ -65,6 +70,14 @@ function RelatoriosPage() {
   const [dlgConfig, setDlgConfig] = useState(false);
   const [dlgVis, setDlgVis] = useState(false);
   const [dlgMet, setDlgMet] = useState(false);
+  // Atalho vindo do Admin (/relatorios?config=metricas|ocultar): abre o diálogo quando os dados já carregaram e limpa o parâmetro.
+  const { config } = Route.useSearch();
+  const irPara = useNavigate({ from: "/relatorios" });
+  useEffect(() => {
+    if (!config || !carregou) return;
+    if (config === "metricas") setDlgMet(true); else setDlgVis(true);
+    void irPara({ search: {}, replace: true });
+  }, [config, carregou, irPara]);
   const [dlgConta, setDlgConta] = useState(false);
   const [dlgLista, setDlgLista] = useState(false);
   const [cfgMassa, setCfgMassa] = useState<ClienteRel | null>(null);
