@@ -54,6 +54,7 @@ export const NAV_GROUPS: { title: string; links: NavLink[] }[] = [
     title: "Operação",
     links: [
       { label: "Demandas", icon: <LayoutDashboard size={17} />, to: "/", palavras: ["tarefas", "pendências", "afazeres", "kanban"] },
+      { label: "Entregas pendentes", icon: <PackageCheck size={17} />, to: "/entregas", palavras: ["enviar depois", "agendar envio", "transferir arquivo", "mac", "macbook", "celular", "pdf", "áudio", "whatsapp", "entrega"] },
       { label: "Agenda", icon: <CalendarDays size={17} />, to: "/agenda", palavras: ["calendário", "reuniões", "reunião", "eventos", "compromissos"] },
       { label: "Lembretes", icon: <BellRing size={17} />, to: "/lembretes", palavras: ["lembrar", "alarme", "aviso", "remédio", "recorrente", "agendar aviso"] },
       { label: "Onboarding", icon: <Rocket size={17} />, to: "/onboarding", palavras: ["implantação", "novos clientes", "início"] },
@@ -101,7 +102,6 @@ export const NAV_GROUPS: { title: string; links: NavLink[] }[] = [
       { label: "Links", icon: <Link2 size={17} />, to: "/links", palavras: ["favoritos", "urls", "sites"] },
       { label: "Notas", icon: <StickyNote size={17} />, to: "/notas", palavras: ["anotações", "bloco de notas"] },
       { label: "Central de arquivos", icon: <FolderOpen size={17} />, to: "/central", palavras: ["fotos", "logos", "logo", "imagens", "marca", "clientes", "banco de imagens"] },
-      { label: "Entregas pendentes", icon: <PackageCheck size={17} />, to: "/entregas", palavras: ["enviar depois", "agendar envio", "transferir arquivo", "mac", "macbook", "celular", "pdf", "áudio", "whatsapp", "entrega"] },
       { label: "Fluxogramas", icon: <Workflow size={17} />, to: "/fluxogramas", palavras: ["mapa mental", "miro", "quadro", "board", "funil", "diagrama", "canvas", "mindmap"] },
     ],
   },
