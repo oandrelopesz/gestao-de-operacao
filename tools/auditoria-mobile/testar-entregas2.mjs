@@ -73,7 +73,9 @@ try {
     let el = alvo; while (el && !el.hasAttribute("ondrop") && !/Cole com/.test(el.textContent || "")) el = el.parentElement;
     (el || alvo).dispatchEvent(new DragEvent("drop", { dataTransfer: dt, bubbles: true, cancelable: true }));
   });
-  await p.getByText("solto.bin").first().waitFor({ timeout: 30_000 }).catch(() => {});
+  const t0 = Date.now();
+  await p.getByRole("button", { name: "Baixar", exact: true }).nth(3).waitFor({ timeout: 60_000 }).catch(() => {});
+  console.log("upload de 2 KB levou " + Math.round((Date.now() - t0) / 1000) + " s");
   ok((await p.getByText("solto.bin").count()) > 0, "arquivo solto virou passo");
   ok((await p.getByText(/\b2 KB\b/).count()) > 0, "tamanho mostrado em KB");
   await print("1-cheio");
@@ -102,7 +104,9 @@ try {
   await p.getByRole("option", { name: /^5 dias/ }).click();
   await p.getByRole("button", { name: "Aplicar" }).click();
   await p.waitForTimeout(1800);
-  ok((await p.getByRole("button", { name: /vence em 5 dias/ }).count()) > 0, "prolongar para 5 dias refletiu no botão");
+  await p.getByRole("button", { name: /vence em 5 dias/ }).waitFor({ timeout: 8000 }).catch(() => {});
+  const venc = await p.getByRole("button", { name: /vence em/ }).allInnerTexts();
+  ok((await p.getByRole("button", { name: /vence em 5 dias/ }).count()) > 0, "prolongar para 5 dias refletiu no botão (" + venc.join(";") + ")");
 
   // apagar um passo
   const antes = (await textos()).length;
