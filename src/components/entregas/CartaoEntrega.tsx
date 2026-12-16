@@ -6,7 +6,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ClienteSelect, type ClienteSelectCliente } from "@/components/ClienteSelect";
 import { ValidadeEscolha } from "@/components/ValidadeEscolha";
-import { apagarEntrega, atualizarEntrega, prolongar, type Entrega } from "@/lib/entregas";
+import { apagarEntrega, atualizarEntrega, cancelarAgendados, prolongar, type Entrega } from "@/lib/entregas";
 import { diasRestantes, estadoDaEntrega, type EstadoEntrega } from "@/lib/entregasRegras";
 import { AdicionarPasso } from "./AdicionarPasso";
 import { Escada } from "./Escada";
@@ -59,7 +59,7 @@ export function CartaoEntrega({ entrega: e, clientes, aberta, onAbrir, onMudou, 
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-0 flex-1 basis-56">
           <ClienteSelect clientes={clientes} value={e.cliente_id} opcaoVazia="Sem cliente (pessoal)" placeholder="Sem cliente (pessoal)"
-            className="max-lg:h-10" onChange={(id) => void tentar(() => atualizarEntrega(e.id, { cliente_id: id }))} />
+            className="max-lg:h-10" onChange={(id) => void tentar(async () => { await cancelarAgendados(e); await atualizarEntrega(e.id, { cliente_id: id }); })} />
         </div>
         <span className="text-xs text-muted-foreground">{e.passos.length} {e.passos.length === 1 ? "passo" : "passos"}</span>
         <ValidadeEscolha onAplicar={(d: number) => prolongar(e.id, d).then(onMudou)}>

@@ -48,13 +48,14 @@ export function AdicionarPasso({ entrega, onMudou, children }: { entrega: Entreg
 
   // Ctrl+V só no desktop e só com o cartão aberto (este componente só existe aberto).
   const subirRef = useRef(subir), textoRef = useRef(criarTexto);
-  subirRef.current = subir; textoRef.current = criarTexto;
+  const travadoRef = useRef(travado);
+  subirRef.current = subir; textoRef.current = criarTexto; travadoRef.current = travado;
   useEffect(() => {
     const colar = (ev: ClipboardEvent) => {
       const a = document.activeElement as HTMLElement | null;
       if (a && (/^(INPUT|TEXTAREA)$/.test(a.tagName) || a.isContentEditable)) return;
       const cd = ev.clipboardData;
-      if (!cd) return;
+      if (!cd || travadoRef.current) return; // durante um envio a ordem dos passos ainda não fechou
       if (cd.files.length) {
         ev.preventDefault();
         const h = new Date(), z = (n: number) => String(n).padStart(2, "0");

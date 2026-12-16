@@ -248,14 +248,19 @@ async function entregaAgendar(c: any): Promise<Response> {
   if (!d.data) return json(200, { ok: true, agendadas: 0, sem_destino: true });
   const livres = (ps.data ?? []).filter((p: any) => !p.sugestao_id || estadosLivres.includes(p.sugestao?.estado));
   if (!livres.length) return json(400, { ok: false, erro: "Não há passo para agendar." });
-  const horas = horariosDosPassos(quando, livres.length);
+  // Passos já agendados desta entrega saem antes: os livres entram depois deles, para a ordem da escada não quebrar.
+  const ultimo = Math.max(0, ...(ps.data ?? []).filter((p: any) => p.sugestao?.estado === "agendada" && p.sugestao.agendada_para).map((p: any) => new Date(p.sugestao.agendada_para).getTime()));
+  const horas = horariosDosPassos(new Date(Math.max(quando.getTime(), ultimo ? ultimo + 3000 : 0)), livres.length);
   const lote = crypto.randomUUID(), agencia = k.data.agencia ?? "pessoais";
   const etiqueta = ["effect", "spike", "alt"].includes(norm(agencia)) ? norm(agencia) : "pessoal";
   const linhas: any[] = [];
   for (let i = 0; i < livres.length; i++) {
     const p = livres[i];
     let texto = "", anexos: Anexo[] = [];
-    if (p.tipo === "texto") texto = String(p.texto ?? "").trim().slice(0, 4000);
+    if (p.tipo === "texto") {
+      texto = String(p.texto ?? "").trim();
+      if (texto.length > 4000) return json(400, { ok: false, erro: `Passo ${i + 1}: texto passa de 4000 caracteres.` });
+    }
     else {
       const v = validarAnexos([{ ...p.anexo, ...(p.texto?.trim() ? { legenda: p.texto.trim() } : {}) }]);
       if (!v.ok) return json(400, { ok: false, erro: `Passo ${i + 1}: ${v.erro}` });
@@ -272,10 +277,16 @@ async function entregaAgendar(c: any): Promise<Response> {
   if (antigas.length) await sb.from("atendimento_sugestoes").update({ estado: "descartada", atualizado_em: new Date().toISOString() }).in("id", antigas).in("estado", estadosLivres);
   const { error } = await sb.from("atendimento_sugestoes").insert(linhas);
   if (error) return json(500, { ok: false, erro: `Não consegui gravar: ${error.message}` });
-  await Promise.all(livres.map((p: any, i: number) => sb.from("entrega_passos").update({ sugestao_id: linhas[i].id }).eq("id", p.id)));
+  // Reserva com update condicional: se outra aba agendou o mesmo passo antes, a linha desta fica descartada (sem envio duplicado).
+  const reservas = await Promise.all(livres.map((p: any, i: number) => {
+    const q = sb.from("entrega_passos").update({ sugestao_id: linhas[i].id }).eq("id", p.id);
+    return (p.sugestao_id ? q.eq("sugestao_id", p.sugestao_id) : q.is("sugestao_id", null)).select("id");
+  }));
+  const perdidas = linhas.filter((_, i) => !reservas[i].data?.length).map((l) => l.id);
+  if (perdidas.length) await sb.from("atendimento_sugestoes").update({ estado: "descartada", atualizado_em: new Date().toISOString() }).in("id", perdidas);
   const nova = validadeAposAgendar(new Date(e.expira_em), quando);
   if (nova.toISOString() !== new Date(e.expira_em).toISOString()) await sb.from("entregas").update({ expira_em: nova.toISOString(), atualizado_em: new Date().toISOString() }).eq("id", entregaId);
-  return json(200, { ok: true, lote, agendadas: linhas.length, sem_destino: false });
+  return json(200, { ok: true, lote, agendadas: linhas.length - perdidas.length, sem_destino: false });
 }
 
 async function entregaCancelar(c: any): Promise<Response> {
@@ -299,7 +310,7 @@ async function entregaReordenar(c: any): Promise<Response> {
   const sb = banco();
   const { data: ps } = await sb.from("entrega_passos").select("id, sugestao_id, sugestao:atendimento_sugestoes(estado, agendada_para)").eq("entrega_id", entregaId);
   const atuais = new Set((ps ?? []).map((p: any) => p.id));
-  if (!entregaId || ordem.length !== atuais.size || !ordem.every((id) => atuais.has(id))) return json(400, { ok: false, erro: "A ordem não bate com os passos da entrega." });
+  if (!entregaId || ordem.length !== atuais.size || !ordem.every((id) => atuais.has(id))) return json(400, { ok: false, erro: "A lista mudou, atualize a página." });
   await Promise.all(ordem.map((id, i) => sb.from("entrega_passos").update({ ordem: i }).eq("id", id)));
   const porId = new Map<string, any>((ps ?? []).map((p: any) => [p.id, p]));
   const horas = reordenarHorarios(ordem.map((id) => { const p = porId.get(id); return { id, agendadaPara: p.sugestao?.estado === "agendada" ? p.sugestao.agendada_para : null }; }));

@@ -26,7 +26,13 @@ export async function criarEntrega(titulo: string, clienteId: string | null): Pr
 }
 export async function atualizarEntrega(id: string, campos: { titulo?: string; cliente_id?: string | null }) { ok(await t("entregas").update({ ...campos, atualizado_em: agora() }).eq("id", id)); }
 export async function prolongar(id: string, dias: number) { ok(await t("entregas").update({ validade_dias: dias, expira_em: new Date(Date.now() + dias * 86400e3).toISOString(), atualizado_em: agora() }).eq("id", id)); }
+/** Cancela o que ainda não saiu: sem isso, apagar a entrega ou trocar o cliente deixaria mensagens agendadas no destino antigo. */
+export async function cancelarAgendados(e: Entrega) {
+  const ids = e.passos.filter((p) => p.sugestao?.estado === "agendada").map((p) => p.id);
+  if (ids.length) await cancelarPassos(ids);
+}
 export async function apagarEntrega(e: Entrega) {
+  await cancelarAgendados(e);
   const caminhos = e.passos.filter((p) => p.anexo).map(caminhoDe);
   if (caminhos.length) await apagarR2("entregas", caminhos);
   ok(await t("entregas").delete().eq("id", e.id));
@@ -44,13 +50,19 @@ export async function adicionarArquivo(entregaId: string, arquivo: File, nome: s
   const r = await t("entrega_passos").insert({ id, entrega_id: entregaId, ordem, tipo: mime.startsWith("audio/") ? "audio" : "arquivo", anexo });
   if (r.error) { void apagarR2("entregas", [caminho]).catch(() => {}); throw new Error(r.error.message); }
 }
-export async function salvarTextoPasso(id: string, texto: string) { ok(await t("entrega_passos").update({ texto }).eq("id", id)); }
+const salvando = new Set<Promise<unknown>>();
+export function salvarTextoPasso(id: string, texto: string) {
+  const p = Promise.resolve(t("entrega_passos").update({ texto }).eq("id", id)).then(ok);
+  salvando.add(p); const solta = () => salvando.delete(p); p.then(solta, solta);
+  return p;
+}
 export async function apagarPasso(p: PassoDb) {
   if (p.anexo) await apagarR2("entregas", [caminhoDe(p)]);
   ok(await t("entrega_passos").delete().eq("id", p.id));
 }
 
 export async function agendarEntrega(entregaId: string, quando: Date | null): Promise<{ agendadas: number; sem_destino: boolean }> {
+  await Promise.allSettled([...salvando]); // texto editado sem sair do campo ainda está sendo salvo
   const j = await chamarFuncao("atendimento", JSON.stringify({ acao: "entrega_agendar", entrega_id: entregaId, quando: quando ? quando.toISOString() : null }), "application/json", "Não foi possível agendar.");
   return { agendadas: j.agendadas as number, sem_destino: !!j.sem_destino };
 }
