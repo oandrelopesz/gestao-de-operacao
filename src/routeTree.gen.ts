@@ -37,6 +37,7 @@ import { Route as AuthenticatedHabilidadesRouteImport } from './routes/_authenti
 import { Route as AuthenticatedGmnRouteImport } from './routes/_authenticated/gmn'
 import { Route as AuthenticatedFirefliesRouteImport } from './routes/_authenticated/fireflies'
 import { Route as AuthenticatedFinanceiroRouteImport } from './routes/_authenticated/financeiro'
+import { Route as AuthenticatedEntregasRouteImport } from './routes/_authenticated/entregas'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedDadosInternosRouteImport } from './routes/_authenticated/dados-internos'
 import { Route as AuthenticatedCursosRouteImport } from './routes/_authenticated/cursos'
@@ -198,6 +199,11 @@ const AuthenticatedFinanceiroRoute = AuthenticatedFinanceiroRouteImport.update({
   path: '/financeiro',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedEntregasRoute = AuthenticatedEntregasRouteImport.update({
+  id: '/entregas',
+  path: '/entregas',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
@@ -317,6 +323,7 @@ export interface FileRoutesByFullPath {
   '/cursos': typeof AuthenticatedCursosRoute
   '/dados-internos': typeof AuthenticatedDadosInternosRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/entregas': typeof AuthenticatedEntregasRoute
   '/financeiro': typeof AuthenticatedFinanceiroRoute
   '/fireflies': typeof AuthenticatedFirefliesRoute
   '/gmn': typeof AuthenticatedGmnRoute
@@ -364,6 +371,7 @@ export interface FileRoutesByTo {
   '/cursos': typeof AuthenticatedCursosRoute
   '/dados-internos': typeof AuthenticatedDadosInternosRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/entregas': typeof AuthenticatedEntregasRoute
   '/financeiro': typeof AuthenticatedFinanceiroRoute
   '/fireflies': typeof AuthenticatedFirefliesRoute
   '/gmn': typeof AuthenticatedGmnRoute
@@ -414,6 +422,7 @@ export interface FileRoutesById {
   '/_authenticated/cursos': typeof AuthenticatedCursosRoute
   '/_authenticated/dados-internos': typeof AuthenticatedDadosInternosRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
+  '/_authenticated/entregas': typeof AuthenticatedEntregasRoute
   '/_authenticated/financeiro': typeof AuthenticatedFinanceiroRoute
   '/_authenticated/fireflies': typeof AuthenticatedFirefliesRoute
   '/_authenticated/gmn': typeof AuthenticatedGmnRoute
@@ -465,6 +474,7 @@ export interface FileRouteTypes {
     | '/cursos'
     | '/dados-internos'
     | '/dashboard'
+    | '/entregas'
     | '/financeiro'
     | '/fireflies'
     | '/gmn'
@@ -512,6 +522,7 @@ export interface FileRouteTypes {
     | '/cursos'
     | '/dados-internos'
     | '/dashboard'
+    | '/entregas'
     | '/financeiro'
     | '/fireflies'
     | '/gmn'
@@ -561,6 +572,7 @@ export interface FileRouteTypes {
     | '/_authenticated/cursos'
     | '/_authenticated/dados-internos'
     | '/_authenticated/dashboard'
+    | '/_authenticated/entregas'
     | '/_authenticated/financeiro'
     | '/_authenticated/fireflies'
     | '/_authenticated/gmn'
@@ -797,6 +809,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedFinanceiroRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/entregas': {
+      id: '/_authenticated/entregas'
+      path: '/entregas'
+      fullPath: '/entregas'
+      preLoaderRoute: typeof AuthenticatedEntregasRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/dashboard': {
       id: '/_authenticated/dashboard'
       path: '/dashboard'
@@ -948,6 +967,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedCursosRoute: typeof AuthenticatedCursosRoute
   AuthenticatedDadosInternosRoute: typeof AuthenticatedDadosInternosRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
+  AuthenticatedEntregasRoute: typeof AuthenticatedEntregasRoute
   AuthenticatedFinanceiroRoute: typeof AuthenticatedFinanceiroRoute
   AuthenticatedFirefliesRoute: typeof AuthenticatedFirefliesRoute
   AuthenticatedGmnRoute: typeof AuthenticatedGmnRoute
@@ -995,6 +1015,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedCursosRoute: AuthenticatedCursosRoute,
   AuthenticatedDadosInternosRoute: AuthenticatedDadosInternosRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
+  AuthenticatedEntregasRoute: AuthenticatedEntregasRoute,
   AuthenticatedFinanceiroRoute: AuthenticatedFinanceiroRoute,
   AuthenticatedFirefliesRoute: AuthenticatedFirefliesRoute,
   AuthenticatedGmnRoute: AuthenticatedGmnRoute,
