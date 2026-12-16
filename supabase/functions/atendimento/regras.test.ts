@@ -204,3 +204,12 @@ test("chaveGrupo: emoji, pontuação e espaços não separam o mesmo grupo", () 
   assert.equal(chaveGrupo("Effect + Dr. Felipe Pinheiro 🦅"), chaveGrupo("Effect + Dr. Felipe  Pinheiro"));
   assert.notEqual(chaveGrupo("Effect + Dr. Ariel"), chaveGrupo("Effect + Dra. Ariel"));
 });
+
+test("validarAnexos: aceita chave de entregas e recusa caminho fora do formato", () => {
+  const base = { nome: "a.pdf", mime: "application/pdf", tamanho: 10, documento: true };
+  const id = "11111111-1111-1111-1111-111111111111";
+  assert.equal(validarAnexos([{ ...base, chave: `entregas/${id}/${id}-a.pdf` }]).ok, true);
+  assert.equal(validarAnexos([{ ...base, chave: `entregas/${id}/../x` }]).ok, false);
+  assert.equal(validarAnexos([{ ...base, chave: "entregas/solta.pdf" }]).ok, false);
+  assert.equal(validarAnexos([{ ...base, chave: "atendimento/ok.pdf" }]).ok, true);
+});

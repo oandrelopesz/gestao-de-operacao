@@ -169,7 +169,7 @@ export const MAX_ANEXO_BYTES = 100 * 1024 * 1024;
 /** Acima disso o WhatsApp costuma recusar foto, vídeo e áudio normais; como documento passa. */
 export const LIMITE_MIDIA_BYTES = 16 * 1024 * 1024;
 export const LEGENDA_MAX = 1000;
-const CHAVE_ANEXO = /^atendimento\/[A-Za-z0-9._-]{1,150}$/;
+const CHAVE_ANEXO = /^(atendimento\/[A-Za-z0-9._-]{1,150}|entregas\/[0-9a-f-]{36}\/[0-9a-f-]{36}-[A-Za-z0-9._-]{1,150})$/;
 
 export function validarAnexos(v: unknown): Validado<Anexo[]> {
   if (v == null) return { ok: true, valor: [] };

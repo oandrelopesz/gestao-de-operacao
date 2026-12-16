@@ -11,6 +11,7 @@ export const MODULOS_R2 = {
   central: "central",
   cursos: "cursos",
   atendimento: "atendimento",
+  entregas: "entregas",
 } as const;
 export type ModuloR2 = keyof typeof MODULOS_R2;
 
