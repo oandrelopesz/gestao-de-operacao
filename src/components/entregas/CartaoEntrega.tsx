@@ -10,6 +10,7 @@ import { apagarEntrega, atualizarEntrega, prolongar, type Entrega } from "@/lib/
 import { diasRestantes, estadoDaEntrega, type EstadoEntrega } from "@/lib/entregasRegras";
 import { AdicionarPasso } from "./AdicionarPasso";
 import { Escada } from "./Escada";
+import { EnviarEntrega } from "./EnviarEntrega";
 import { cn } from "@/lib/utils";
 
 export type ClienteEntrega = ClienteSelectCliente;
@@ -79,6 +80,7 @@ export function CartaoEntrega({ entrega: e, clientes, aberta, onAbrir, onMudou, 
           <Escada entrega={e} onMudou={onMudou} />
         </AdicionarPasso>
       )}
+      {aberta && <EnviarEntrega entrega={e} onMudou={onMudou} />}
       {aberta && children}
     </Card>
   );

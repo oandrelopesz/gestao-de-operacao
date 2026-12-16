@@ -3,15 +3,15 @@ import { DndContext, closestCenter, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { restrictToParentElement, restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { CSS } from "@dnd-kit/utilities";
-import { Copy, Download, FileText, GripVertical, Mic, Package, Play, Trash2 } from "lucide-react";
+import { Copy, Download, FileText, GripVertical, Mic, Package, Play, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useSensoresArrastar } from "@/lib/arrastar";
 import { baixarComReserva } from "@/lib/r2";
-import { apagarPasso, baixarPasso, baixarTudo, copiarTexto, reordenarPassos, salvarTextoPasso, type Entrega } from "@/lib/entregas";
-import { estadoDoPasso, podeEditar, type PassoDb } from "@/lib/entregasRegras";
+import { apagarPasso, baixarPasso, baixarTudo, cancelarPassos, copiarTexto, reordenarPassos, salvarTextoPasso, type Entrega } from "@/lib/entregas";
+import { estadoDoPasso, podeCancelar, podeEditar, type PassoDb } from "@/lib/entregasRegras";
 import { cn } from "@/lib/utils";
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : "Algo deu errado.");
@@ -19,7 +19,7 @@ const mb = (n: number) => `${(n / 1048576).toFixed(n < 10485760 ? 1 : 0)} MB`;
 const btn = "max-lg:h-10 max-lg:w-10";
 
 function PassoLinha({ p, onMudou }: { p: PassoDb; onMudou: () => void }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: p.id });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: p.id, disabled: estadoDoPasso(p) === "enviando" });
   const estado = estadoDoPasso(p), editavel = podeEditar(p);
   const [texto, setTexto] = useState(p.texto ?? "");
   const [url, setUrl] = useState<string | null>(null);
@@ -56,8 +56,9 @@ function PassoLinha({ p, onMudou }: { p: PassoDb; onMudou: () => void }) {
       <div className="flex shrink-0 gap-1">
         {p.tipo === "texto" && <Button variant="ghost" size="icon" className={btn} aria-label="Copiar" onClick={() => void tentar(async () => { await copiarTexto(texto); toast.success("Copiado."); })}><Copy size={16} /></Button>}
         <Button variant="ghost" size="icon" className={btn} aria-label="Baixar" onClick={() => void tentar(() => baixarPasso(p))}><Download size={16} /></Button>
-        <Button variant="ghost" size="icon" className={btn} aria-label="Apagar passo" disabled={estado === "agendado" || estado === "enviando"}
-          onClick={() => void tentar(async () => { await apagarPasso(p); onMudou(); })}><Trash2 size={16} /></Button>
+        {podeCancelar(p) && <Button variant="outline" size="sm" className="max-lg:h-10" onClick={() => void tentar(async () => { await cancelarPassos([p.id]); onMudou(); })}><X size={14} /> Cancelar envio</Button>}
+        {estado !== "enviando" && <Button variant="ghost" size="icon" className={btn} aria-label="Apagar passo" disabled={estado === "agendado"}
+          onClick={() => void tentar(async () => { await apagarPasso(p); onMudou(); })}><Trash2 size={16} /></Button>}
       </div>
     </li>
   );
