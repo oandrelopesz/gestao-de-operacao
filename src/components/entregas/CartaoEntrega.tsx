@@ -8,6 +8,8 @@ import { ClienteSelect, type ClienteSelectCliente } from "@/components/ClienteSe
 import { ValidadeEscolha } from "@/components/ValidadeEscolha";
 import { apagarEntrega, atualizarEntrega, prolongar, type Entrega } from "@/lib/entregas";
 import { diasRestantes, estadoDaEntrega, type EstadoEntrega } from "@/lib/entregasRegras";
+import { AdicionarPasso } from "./AdicionarPasso";
+import { Escada } from "./Escada";
 import { cn } from "@/lib/utils";
 
 export type ClienteEntrega = ClienteSelectCliente;
@@ -72,6 +74,11 @@ export function CartaoEntrega({ entrega: e, clientes, aberta, onAbrir, onMudou, 
         )}
       </div>
 
+      {aberta && (
+        <AdicionarPasso entrega={e} onMudou={onMudou}>
+          <Escada entrega={e} onMudou={onMudou} />
+        </AdicionarPasso>
+      )}
       {aberta && children}
     </Card>
   );
