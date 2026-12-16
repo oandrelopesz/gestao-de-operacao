@@ -71,7 +71,8 @@ try {
 
   // arquivo pequeno
   await p.locator('input[type=file]:not([webkitdirectory])').setInputFiles({ name: "teste-entregas.txt", mimeType: "text/plain", buffer: Buffer.from("arquivo de teste") });
-  await p.waitForTimeout(4000);
+  await p.getByRole("button", { name: "Baixar", exact: true }).nth(2).waitFor({ timeout: 30000 }).catch(() => {});
+  await p.waitForTimeout(1500);
   ok(await p.getByRole("button", { name: "Baixar", exact: true }).count() >= 3, "arquivo subiu e virou passo");
   await print("2-passos");
 

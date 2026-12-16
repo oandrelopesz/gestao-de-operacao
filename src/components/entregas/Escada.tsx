@@ -15,7 +15,7 @@ import { estadoDoPasso, podeCancelar, podeEditar, type PassoDb } from "@/lib/ent
 import { cn } from "@/lib/utils";
 
 const msg = (e: unknown) => (e instanceof Error ? e.message : "Algo deu errado.");
-const mb = (n: number) => `${(n / 1048576).toFixed(n < 10485760 ? 1 : 0)} MB`;
+const mb = (n: number) => (n < 1048576 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1048576).toFixed(n < 10485760 ? 1 : 0)} MB`);
 const btn = "max-lg:h-10 max-lg:w-10";
 
 function PassoLinha({ p, onMudou }: { p: PassoDb; onMudou: () => void }) {
@@ -33,7 +33,7 @@ function PassoLinha({ p, onMudou }: { p: PassoDb; onMudou: () => void }) {
 
   return (
     <li ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={cn("flex items-start gap-1 rounded-lg border p-2", isDragging && "relative z-10 bg-background shadow-md")}>
+      className={cn("flex items-start gap-1 rounded-lg border p-2 max-lg:flex-wrap", isDragging && "relative z-10 bg-background shadow-md")}>
       <button type="button" className="mt-1 flex h-8 w-6 shrink-0 cursor-grab touch-none items-center justify-center text-muted-foreground hover:text-foreground active:cursor-grabbing max-lg:h-10"
         title="Arrastar para mudar a ordem" aria-label="Arrastar para mudar a ordem" {...attributes} {...listeners}><GripVertical className="h-4 w-4" /></button>
       <Icone size={16} className="mt-3 shrink-0 text-muted-foreground" />
@@ -53,7 +53,7 @@ function PassoLinha({ p, onMudou }: { p: PassoDb; onMudou: () => void }) {
         )}
         {selo && <span className={cn("inline-block rounded-full px-2 py-0.5 text-xs font-medium break-words", estado === "falhou" ? "bg-destructive/15 text-destructive" : "bg-blue-500/15 text-blue-600 dark:text-blue-400")}>{selo}</span>}
       </div>
-      <div className="flex shrink-0 gap-1">
+      <div className="flex shrink-0 gap-1 max-lg:w-full max-lg:justify-end">
         {p.tipo === "texto" && <Button variant="ghost" size="icon" className={btn} aria-label="Copiar" onClick={() => void tentar(async () => { await copiarTexto(texto); toast.success("Copiado."); })}><Copy size={16} /></Button>}
         <Button variant="ghost" size="icon" className={btn} aria-label="Baixar" onClick={() => void tentar(() => baixarPasso(p))}><Download size={16} /></Button>
         {podeCancelar(p) && <Button variant="outline" size="sm" className="max-lg:h-10" onClick={() => void tentar(async () => { await cancelarPassos([p.id]); onMudou(); })}><X size={14} /> Cancelar envio</Button>}
