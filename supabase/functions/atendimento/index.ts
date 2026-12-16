@@ -1,8 +1,8 @@
 // supabase/functions/atendimento/index.ts
 // Atendimento: sugestões e alertas do Grok Bot no sistema. Três portas na mesma função:
 //  Grok  (x-atendimento-key = ATENDIMENTO_KEY): sugestoes | alerta | resolvido
-//  Aba   (login Google):                         agendar | cancelar | melhorar
-//  Cron  (x-cron-key):                           tick
+//  Aba   (login Google):                         agendar | cancelar | melhorar | entrega_agendar | entrega_cancelar | entrega_reordenar
+//  Cron  (x-cron-key):                           tick | limpar_entregas
 // deno-lint-ignore-file no-explicit-any
 import Anthropic from "npm:@anthropic-ai/sdk@0.133.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.21.0";
@@ -12,6 +12,7 @@ import {
   agenciaDaEtiqueta, assinaturaEnvio, chaveGrupo, avisoAlerta, avisoRodada, casarCliente, chatCoberto, chatsDoDia, casarMencoes, duplicado, esperaAte, jidDeTelefone, norm, pausaAleatoria, planoDeEnvio, resumoLote,
   numerosInventados, validarAlerta, validarAnexos, validarResolvido, validarSugestoes, type Anexo, type Passo,
 } from "./regras.ts";
+import { horariosDosPassos, reordenarHorarios, validadeAposAgendar } from "./entregas.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -189,7 +190,7 @@ async function cancelar(c: any): Promise<Response> {
   const { data, error } = await sb.from("atendimento_sugestoes")
     .update({ estado: "pendente", agendada_para: null, lote: null, atualizado_em: agora }).in("id", ids).eq("estado", "agendada").select("id");
   if (error || e1) return json(500, { ok: false, erro: (error ?? e1)!.message });
-  await liberarAnexos(sb, (av ?? []).flatMap((x: any) => x.anexos ?? []));
+  await liberarAnexos(sb, (av ?? []).flatMap((x: any) => x.anexos ?? []), "entregas/"); // passo de entrega cancelado volta a rascunho e precisa do arquivo
   return json(200, { ok: true, canceladas: (data?.length ?? 0) + (av?.length ?? 0) });
 }
 
@@ -226,6 +227,106 @@ async function avulsa(c: any): Promise<Response> {
     if (error) return json(500, { ok: false, erro: `Não consegui gravar: ${error.message}` });
   } else await liberarAnexos(sb, anexos); // ninguém vai receber: o arquivo subido não serve mais
   return json(200, { ok: true, lote, agendadas: linhas.length, sem_destino: semDestino });
+}
+
+// ---- Entregas pendentes: cada passo vira uma sugestão agendada; o tick envia. Spec 2026-12-16-entregas-pendentes-design.md
+const estadosLivres = ["falhou", "descartada", "pendente"];
+
+async function entregaAgendar(c: any): Promise<Response> {
+  const entregaId = typeof c.entrega_id === "string" ? c.entrega_id : "";
+  const quando = c.quando == null ? new Date() : new Date(c.quando);
+  if (!entregaId || Number.isNaN(quando.getTime())) return json(400, { ok: false, erro: "Informe a entrega e uma data válida." });
+  const sb = banco();
+  const { data: e } = await sb.from("entregas").select("id, titulo, cliente_id, expira_em").eq("id", entregaId).maybeSingle();
+  if (!e?.cliente_id) return json(400, { ok: false, erro: "Escolha o cliente da entrega." });
+  const [k, d, ps] = await Promise.all([
+    sb.from("clientes").select("id, nome, agencia").eq("id", e.cliente_id).eq("arquivado", false).maybeSingle(),
+    sb.from("relatorios_envio_destinos").select("jid, nome, tipo").eq("cliente_id", e.cliente_id).maybeSingle(),
+    sb.from("entrega_passos").select("*, sugestao:atendimento_sugestoes(estado)").eq("entrega_id", entregaId).order("ordem"),
+  ]);
+  if (!k.data) return json(404, { ok: false, erro: "Cliente não encontrado." });
+  if (!d.data) return json(200, { ok: true, agendadas: 0, sem_destino: true });
+  const livres = (ps.data ?? []).filter((p: any) => !p.sugestao_id || estadosLivres.includes(p.sugestao?.estado));
+  if (!livres.length) return json(400, { ok: false, erro: "Não há passo para agendar." });
+  const horas = horariosDosPassos(quando, livres.length);
+  const lote = crypto.randomUUID(), agencia = k.data.agencia ?? "pessoais";
+  const etiqueta = ["effect", "spike", "alt"].includes(norm(agencia)) ? norm(agencia) : "pessoal";
+  const linhas: any[] = [];
+  for (let i = 0; i < livres.length; i++) {
+    const p = livres[i];
+    let texto = "", anexos: Anexo[] = [];
+    if (p.tipo === "texto") texto = String(p.texto ?? "").trim().slice(0, 4000);
+    else {
+      const v = validarAnexos([{ ...p.anexo, ...(p.texto?.trim() ? { legenda: p.texto.trim() } : {}) }]);
+      if (!v.ok) return json(400, { ok: false, erro: `Passo ${i + 1}: ${v.erro}` });
+      anexos = v.valor;
+    }
+    if (!texto && !anexos.length) return json(400, { ok: false, erro: `Passo ${i + 1} está vazio.` });
+    linhas.push({
+      id: crypto.randomUUID(), rodada: `entrega-${entregaId}`, cliente: k.data.nome, cliente_id: k.data.id, agencia, etiqueta,
+      chat_nome: d.data.nome, chat_tipo: d.data.tipo === "grupo" ? "grupo" : "privado", jid: d.data.jid, texto, texto_original: texto, anexos,
+      motivo: "Mensagem avulsa", estado: "agendada", agendada_para: horas[i], lote,
+    });
+  }
+  const antigas = livres.map((p: any) => p.sugestao_id).filter(Boolean);
+  if (antigas.length) await sb.from("atendimento_sugestoes").update({ estado: "descartada", atualizado_em: new Date().toISOString() }).in("id", antigas).in("estado", estadosLivres);
+  const { error } = await sb.from("atendimento_sugestoes").insert(linhas);
+  if (error) return json(500, { ok: false, erro: `Não consegui gravar: ${error.message}` });
+  await Promise.all(livres.map((p: any, i: number) => sb.from("entrega_passos").update({ sugestao_id: linhas[i].id }).eq("id", p.id)));
+  const nova = validadeAposAgendar(new Date(e.expira_em), quando);
+  if (nova.toISOString() !== new Date(e.expira_em).toISOString()) await sb.from("entregas").update({ expira_em: nova.toISOString(), atualizado_em: new Date().toISOString() }).eq("id", entregaId);
+  return json(200, { ok: true, lote, agendadas: linhas.length, sem_destino: false });
+}
+
+async function entregaCancelar(c: any): Promise<Response> {
+  const ids: string[] = Array.isArray(c.passo_ids) ? c.passo_ids.filter((x: unknown) => typeof x === "string").slice(0, 100) : [];
+  if (!ids.length) return json(400, { ok: false, erro: "Informe os passos." });
+  const sb = banco();
+  const { data: ps } = await sb.from("entrega_passos").select("id, sugestao_id").in("id", ids).not("sugestao_id", "is", null);
+  const sugIds = (ps ?? []).map((p: any) => p.sugestao_id);
+  if (!sugIds.length) return json(200, { ok: true, canceladas: 0 });
+  // Só o que ainda está 'agendada' cancela (enviando já saiu). Arquivo fica: o passo volta a rascunho.
+  const { data: desc, error } = await sb.from("atendimento_sugestoes").update({ estado: "descartada", atualizado_em: new Date().toISOString() }).in("id", sugIds).eq("estado", "agendada").select("id");
+  if (error) return json(500, { ok: false, erro: error.message });
+  const idsDesc = (desc ?? []).map((x: any) => x.id);
+  if (idsDesc.length) await sb.from("entrega_passos").update({ sugestao_id: null }).in("sugestao_id", idsDesc);
+  return json(200, { ok: true, canceladas: idsDesc.length });
+}
+
+async function entregaReordenar(c: any): Promise<Response> {
+  const entregaId = typeof c.entrega_id === "string" ? c.entrega_id : "";
+  const ordem: string[] = Array.isArray(c.ordem) ? c.ordem.filter((x: unknown) => typeof x === "string") : [];
+  const sb = banco();
+  const { data: ps } = await sb.from("entrega_passos").select("id, sugestao_id, sugestao:atendimento_sugestoes(estado, agendada_para)").eq("entrega_id", entregaId);
+  const atuais = new Set((ps ?? []).map((p: any) => p.id));
+  if (!entregaId || ordem.length !== atuais.size || !ordem.every((id) => atuais.has(id))) return json(400, { ok: false, erro: "A ordem não bate com os passos da entrega." });
+  await Promise.all(ordem.map((id, i) => sb.from("entrega_passos").update({ ordem: i }).eq("id", id)));
+  const porId = new Map<string, any>((ps ?? []).map((p: any) => [p.id, p]));
+  const horas = reordenarHorarios(ordem.map((id) => { const p = porId.get(id); return { id, agendadaPara: p.sugestao?.estado === "agendada" ? p.sugestao.agendada_para : null }; }));
+  await Promise.all([...horas].map(([id, h]) => sb.from("atendimento_sugestoes").update({ agendada_para: h }).eq("id", porId.get(id).sugestao_id).eq("estado", "agendada")));
+  return json(200, { ok: true });
+}
+
+/** Faxina de hora em hora: apaga entregas vencidas (e os arquivos), menos as que ainda têm passo por sair. */
+async function limparEntregas(): Promise<Response> {
+  const sb = banco();
+  const { data: vencidas } = await sb.from("entregas").select("id").lt("expira_em", new Date().toISOString()).limit(100);
+  let apagadas = 0;
+  for (const e of vencidas ?? []) {
+    const { data: ps } = await sb.from("entrega_passos").select("sugestao_id").eq("entrega_id", e.id).not("sugestao_id", "is", null);
+    const sugIds = (ps ?? []).map((p: any) => p.sugestao_id);
+    if (sugIds.length) {
+      const { count } = await sb.from("atendimento_sugestoes").select("id", { count: "exact", head: true }).in("id", sugIds).in("estado", ["agendada", "enviando"]);
+      if (count) continue;
+    }
+    try {
+      const { chaves } = await r2({ acao: "listar", prefixo: `entregas/${e.id}/` });
+      if (chaves?.length) await r2({ acao: "apagar", chaves });
+    } catch (err) { console.error("limpar entregas:", (err as Error).message); continue; } // sem apagar o arquivo, não apaga a linha: tenta de novo na próxima hora
+    await sb.from("entregas").delete().eq("id", e.id);
+    apagadas++;
+  }
+  return json(200, { ok: true, apagadas });
 }
 
 const SISTEMA_MELHORAR = `Você reescreve uma mensagem de WhatsApp que o André, gestor de tráfego pago, vai mandar a um cliente.
@@ -276,10 +377,10 @@ async function r2(corpo: Record<string, unknown>): Promise<any> {
 }
 
 /** Apaga do R2 os arquivos que nenhuma mensagem ainda por sair (pendente, agendada, enviando, falhou) usa. Falha aqui só vai para o log. */
-async function liberarAnexos(sb: any, anexos: Anexo[]) {
+async function liberarAnexos(sb: any, anexos: Anexo[], manterPrefixo?: string) {
   try {
     const livres: string[] = [];
-    for (const a of new Set(anexos.map((x) => x.chave))) {
+    for (const a of new Set(anexos.map((x) => x.chave).filter((k) => !manterPrefixo || !k.startsWith(manterPrefixo)))) {
       const { count } = await sb.from("atendimento_sugestoes").select("id", { count: "exact", head: true })
         .in("estado", ["pendente", "agendada", "enviando", "falhou"]).contains("anexos", [{ chave: a }]);
       if (!count) livres.push(a);
@@ -433,6 +534,10 @@ Deno.serve(async (req) => {
   if (acao === "cancelar") return await cancelar(corpo);
   if (acao === "melhorar") return await melhorar(corpo);
   if (acao === "avulsa") return await avulsa(corpo);
+  if (acao === "entrega_agendar") return await entregaAgendar(corpo);
+  if (acao === "entrega_cancelar") return await entregaCancelar(corpo);
+  if (acao === "entrega_reordenar") return await entregaReordenar(corpo);
+  if (acao === "limpar_entregas") return await limparEntregas();
   if (acao === "responder_alerta") return await responderAlerta(corpo);
   if (acao === "tick") return await tick();
   return json(400, { ok: false, erro: "Ação desconhecida." });
