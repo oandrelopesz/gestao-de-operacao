@@ -37,6 +37,22 @@ async function verificarIdToken(idToken: string, clientId: string, permitidos: s
   }
 }
 
+/** Sessão do app (Supabase Auth) como prova: vale se o e-mail do usuário estiver na lista. */
+async function verificarTokenSupabase(token: string, permitidos: string[]): Promise<string | null> {
+  try {
+    const p = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    if (!String(p.iss || "").endsWith("/auth/v1")) return null;
+    const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/auth/v1/user`, {
+      headers: { apikey: Deno.env.get("SUPABASE_ANON_KEY") || "", Authorization: `Bearer ${token}` },
+    });
+    if (!r.ok) return null;
+    const email = String((await r.json()).email || "").toLowerCase();
+    return permitidos.includes(email) ? email : null;
+  } catch {
+    return null;
+  }
+}
+
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -96,7 +112,8 @@ Deno.serve(async (req) => {
   const chaveOk = SWIPE_KEY.length > 0 && providedKey.length > 0 && timingSafeEqual(providedKey, SWIPE_KEY);
   const emailAutorizado = chaveOk
     ? null
-    : await verificarIdToken(req.headers.get("x-google-id-token") || "", GOOGLE_CLIENT_ID || "", ALLOWED_EMAILS);
+    : await verificarIdToken(req.headers.get("x-google-id-token") || "", GOOGLE_CLIENT_ID || "", ALLOWED_EMAILS) ||
+      await verificarTokenSupabase(req.headers.get("x-google-id-token") || "", ALLOWED_EMAILS);
   if (!chaveOk && !emailAutorizado) {
     return json({ error: "Acesso ao swipe file não autorizado. Entre com o Google ou informe a chave em Admin." }, 403);
   }

@@ -18,6 +18,22 @@ async function verificarIdToken(idToken: string, clientId: string, permitidos: s
   }
 }
 
+async function verificarTokenSupabase(token: string, permitidos: string[]): Promise<string | null> {
+  try {
+    const p = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    if (!String(p.iss || "").endsWith("/auth/v1")) return null;
+    const r = await fetch(`${Deno.env.get("SUPABASE_URL")}/auth/v1/user`, {
+      headers: { apikey: Deno.env.get("SUPABASE_ANON_KEY") || "", Authorization: `Bearer ${token}` },
+      signal: AbortSignal.timeout(PRAZO.google),
+    });
+    if (!r.ok) return null;
+    const email = String((await r.json()).email || "").toLowerCase();
+    return permitidos.includes(email) ? email : null;
+  } catch {
+    return null;
+  }
+}
+
 function iguais(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   let d = 0;
@@ -35,5 +51,7 @@ export async function acessoLiberado(req: Request): Promise<boolean> {
   if (chave && enviada && iguais(enviada, chave)) return true;
   const permitidos = (Deno.env.get("ALLOWED_GOOGLE_EMAILS") || "")
     .split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
-  return verificarIdToken(req.headers.get("x-google-id-token") || "", Deno.env.get("GOOGLE_CLIENT_ID") || "", permitidos);
+  const token = req.headers.get("x-google-id-token") || "";
+  return (await verificarIdToken(token, Deno.env.get("GOOGLE_CLIENT_ID") || "", permitidos)) ||
+    !!(await verificarTokenSupabase(token, permitidos));
 }

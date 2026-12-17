@@ -109,3 +109,13 @@ test("verificador do Google: aud, e-mail permitido e verificado, expiração e c
   await assert.rejects(() => outroApp("tok"), AcessoNegado);
   await assert.rejects(() => verificar(""), AcessoNegado);
 });
+
+test("verificador aceita a sessão do app (Supabase) de e-mail permitido e recusa outro", async () => {
+  const jwt = "x." + Buffer.from(JSON.stringify({ iss: "https://p.supabase.co/auth/v1" })).toString("base64url") + ".y";
+  const chamadas = [];
+  const fetchFake = (email) => async (url) => { chamadas.push(url); return { ok: true, json: async () => ({ email }) }; };
+  const base = { clientId: "cid", emailsPermitidos: ["contato@x.com"], supabaseUrl: "https://p.supabase.co", anonKey: "anon" };
+  assert.equal(await criarVerificador({ ...base, fetch: fetchFake("Contato@X.com") })(jwt), true);
+  assert.equal(chamadas[0], "https://p.supabase.co/auth/v1/user");
+  await assert.rejects(() => criarVerificador({ ...base, fetch: fetchFake("outra@x.com") })(jwt), AcessoNegado);
+});

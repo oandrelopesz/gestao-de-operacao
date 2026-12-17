@@ -4,6 +4,8 @@
  * confere (assinatura + e-mail permitido) e devolve o token do Drive. O ID token fica só em memória.
  */
 
+import { supabase } from "@/integrations/supabase/client";
+
 const GSI_SRC = "https://accounts.google.com/gsi/client";
 
 /** ID do cliente OAuth web (público; o mesmo do GOOGLE_CLIENT_ID das funções). Usado no login do app. */
@@ -113,9 +115,13 @@ function garantirInit(g: GoogleGsi, clientId: string): void {
  * Tenta obter um ID token SEM interação (One Tap / auto-select por FedCM). Resolve com o token, ou
  * null quando o Google precisa de um clique (aí a UI mostra o botão). Nunca rejeita.
  */
-export function loginSilencioso(clientId: string): Promise<string | null> {
+export async function loginSilencioso(clientId: string): Promise<string | null> {
+  // Já logado no app (sessão eterna do Supabase): esse token vale no lugar do ID token do Google (1 h).
+  // Os servidores aceitam os dois no cabeçalho x-google-id-token.
+  const sb = await supabase.auth.getSession().then((r) => r.data.session?.access_token ?? null).catch(() => null);
+  if (sb) return sb;
   const cache = idTokenEmCache();
-  if (cache) return Promise.resolve(cache);
+  if (cache) return cache;
   return carregarGis()
     .then(
       (g) =>

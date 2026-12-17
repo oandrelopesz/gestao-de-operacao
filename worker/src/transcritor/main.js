@@ -97,7 +97,7 @@ export async function faxina({ banco, config, emUso = () => null, agora = Date.n
 async function main() {
   const config = lerConfigTranscritor();
   const banco = criarBanco(config);
-  const verificar = criarVerificador({ clientId: config.googleClientId, emailsPermitidos: config.emailsPermitidos });
+  const verificar = criarVerificador({ clientId: config.googleClientId, emailsPermitidos: config.emailsPermitidos, supabaseUrl: config.supabaseUrl, anonKey: config.anonKey });
   await mkdir(join(config.pasta, "uploads"), { recursive: true });
   await mkdir(join(config.pasta, "jobs"), { recursive: true });
   await mkdir(join(config.pasta, "audios"), { recursive: true });

@@ -8,13 +8,30 @@ export class AcessoNegado extends Error {
   }
 }
 
-export function criarVerificador({ clientId, emailsPermitidos, fetch: _fetch = fetch, agora = () => Date.now() }) {
+function ehTokenSupabase(token) {
+  try {
+    return String(JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString()).iss || "").endsWith("/auth/v1");
+  } catch {
+    return false;
+  }
+}
+
+export function criarVerificador({ clientId, emailsPermitidos, supabaseUrl = "", anonKey = "", fetch: _fetch = fetch, agora = () => Date.now() }) {
   const cache = new Map(); // token → expira (ms)
 
   return async function verificar(token) {
     if (!token) throw new AcessoNegado("Entre com o Google para enviar arquivos");
     const emCache = cache.get(token);
     if (emCache && emCache > agora()) return true;
+    if (supabaseUrl && ehTokenSupabase(token)) {
+      // sessão do app (Supabase Auth): vale no lugar do ID token do Google
+      const u = await _fetch(`${supabaseUrl}/auth/v1/user`, { headers: { apikey: anonKey, Authorization: `Bearer ${token}` } });
+      if (!u.ok) throw new AcessoNegado("Sessão do app inválida ou expirada");
+      const email = String((await u.json()).email || "").toLowerCase();
+      if (!emailsPermitidos.includes(email)) throw new AcessoNegado("Esta conta do Google não tem acesso");
+      cache.set(token, agora() + 5 * 60 * 1000);
+      return true;
+    }
     const r = await _fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(token)}`);
     if (!r.ok) throw new AcessoNegado("Login do Google inválido ou expirado");
     const info = await r.json();
