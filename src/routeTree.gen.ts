@@ -23,6 +23,7 @@ import { Route as AuthenticatedRoadmapRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedRelatoriosRouteImport } from './routes/_authenticated/relatorios'
 import { Route as AuthenticatedRadarRouteImport } from './routes/_authenticated/radar'
 import { Route as AuthenticatedProspeccaoRouteImport } from './routes/_authenticated/prospeccao'
+import { Route as AuthenticatedPromptsRouteImport } from './routes/_authenticated/prompts'
 import { Route as AuthenticatedPdfsRouteImport } from './routes/_authenticated/pdfs'
 import { Route as AuthenticatedOnboardingRouteImport } from './routes/_authenticated/onboarding'
 import { Route as AuthenticatedNpsRouteImport } from './routes/_authenticated/nps'
@@ -126,6 +127,11 @@ const AuthenticatedRadarRoute = AuthenticatedRadarRouteImport.update({
 const AuthenticatedProspeccaoRoute = AuthenticatedProspeccaoRouteImport.update({
   id: '/prospeccao',
   path: '/prospeccao',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedPromptsRoute = AuthenticatedPromptsRouteImport.update({
+  id: '/prompts',
+  path: '/prompts',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
 const AuthenticatedPdfsRoute = AuthenticatedPdfsRouteImport.update({
@@ -338,6 +344,7 @@ export interface FileRoutesByFullPath {
   '/nps': typeof AuthenticatedNpsRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/pdfs': typeof AuthenticatedPdfsRoute
+  '/prompts': typeof AuthenticatedPromptsRoute
   '/prospeccao': typeof AuthenticatedProspeccaoRoute
   '/radar': typeof AuthenticatedRadarRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
@@ -386,6 +393,7 @@ export interface FileRoutesByTo {
   '/nps': typeof AuthenticatedNpsRoute
   '/onboarding': typeof AuthenticatedOnboardingRoute
   '/pdfs': typeof AuthenticatedPdfsRoute
+  '/prompts': typeof AuthenticatedPromptsRoute
   '/prospeccao': typeof AuthenticatedProspeccaoRoute
   '/radar': typeof AuthenticatedRadarRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
@@ -437,6 +445,7 @@ export interface FileRoutesById {
   '/_authenticated/nps': typeof AuthenticatedNpsRoute
   '/_authenticated/onboarding': typeof AuthenticatedOnboardingRoute
   '/_authenticated/pdfs': typeof AuthenticatedPdfsRoute
+  '/_authenticated/prompts': typeof AuthenticatedPromptsRoute
   '/_authenticated/prospeccao': typeof AuthenticatedProspeccaoRoute
   '/_authenticated/radar': typeof AuthenticatedRadarRoute
   '/_authenticated/relatorios': typeof AuthenticatedRelatoriosRoute
@@ -489,6 +498,7 @@ export interface FileRouteTypes {
     | '/nps'
     | '/onboarding'
     | '/pdfs'
+    | '/prompts'
     | '/prospeccao'
     | '/radar'
     | '/relatorios'
@@ -537,6 +547,7 @@ export interface FileRouteTypes {
     | '/nps'
     | '/onboarding'
     | '/pdfs'
+    | '/prompts'
     | '/prospeccao'
     | '/radar'
     | '/relatorios'
@@ -587,6 +598,7 @@ export interface FileRouteTypes {
     | '/_authenticated/nps'
     | '/_authenticated/onboarding'
     | '/_authenticated/pdfs'
+    | '/_authenticated/prompts'
     | '/_authenticated/prospeccao'
     | '/_authenticated/radar'
     | '/_authenticated/relatorios'
@@ -709,6 +721,13 @@ declare module '@tanstack/react-router' {
       path: '/prospeccao'
       fullPath: '/prospeccao'
       preLoaderRoute: typeof AuthenticatedProspeccaoRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/prompts': {
+      id: '/_authenticated/prompts'
+      path: '/prompts'
+      fullPath: '/prompts'
+      preLoaderRoute: typeof AuthenticatedPromptsRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/pdfs': {
@@ -982,6 +1001,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedNpsRoute: typeof AuthenticatedNpsRoute
   AuthenticatedOnboardingRoute: typeof AuthenticatedOnboardingRoute
   AuthenticatedPdfsRoute: typeof AuthenticatedPdfsRoute
+  AuthenticatedPromptsRoute: typeof AuthenticatedPromptsRoute
   AuthenticatedProspeccaoRoute: typeof AuthenticatedProspeccaoRoute
   AuthenticatedRadarRoute: typeof AuthenticatedRadarRoute
   AuthenticatedRelatoriosRoute: typeof AuthenticatedRelatoriosRoute
@@ -1030,6 +1050,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedNpsRoute: AuthenticatedNpsRoute,
   AuthenticatedOnboardingRoute: AuthenticatedOnboardingRoute,
   AuthenticatedPdfsRoute: AuthenticatedPdfsRoute,
+  AuthenticatedPromptsRoute: AuthenticatedPromptsRoute,
   AuthenticatedProspeccaoRoute: AuthenticatedProspeccaoRoute,
   AuthenticatedRadarRoute: AuthenticatedRadarRoute,
   AuthenticatedRelatoriosRoute: AuthenticatedRelatoriosRoute,

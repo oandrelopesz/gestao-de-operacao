@@ -56,6 +56,7 @@ export const CACHE_KEYS = {
   notasTemas: "notas.temas",
   verDepois: "ver-depois",
   verDepoisTipos: "ver-depois.tipos",
+  prompts: "prompts-edicao",
   onboardingClientes: "onboarding.clientes",
   onboardingProcessos: "onboarding.processos",
   onboardingRoadmaps: "onboarding.roadmaps",
@@ -248,6 +249,26 @@ export async function loadVerDepois() {
   return (data || []) as any[];
 }
 
+export interface PromptEdicao {
+  id: string;
+  cliente_id: string;
+  titulo: string;
+  conteudo: string;
+  cliente_nome: string;
+}
+
+/** Prompts para edição, por cliente e título. Cliente arquivado ou com churn que já valeu: o prompt some da aba, mas segue no banco. */
+export async function loadPromptsEdicao(): Promise<PromptEdicao[]> {
+  const { data, error } = await supabase
+    .from("prompts_edicao" as any)
+    .select("id, cliente_id, titulo, conteudo, clientes(nome, arquivado, status_operacional, churn_efeito_imediato, contrato_ate)");
+  if (error) throw error;
+  return ((data as any[]) || [])
+    .filter((p) => p.clientes && !p.clientes.arquivado && !churnEncerrado(p.clientes))
+    .map(({ clientes, ...p }) => ({ ...p, cliente_nome: clientes.nome }))
+    .sort((a, b) => a.cliente_nome.localeCompare(b.cliente_nome, "pt-BR") || a.titulo.localeCompare(b.titulo, "pt-BR"));
+}
+
 /** Onboarding → Em andamento: clientes em onboarding, processos ativos e os roadmaps ligados aos passos. */
 export async function loadOnboardingAndamento() {
   const { fetchClientesEmOnboarding, fetchProcessos, fetchRoadmapsLigados } = await processos();
@@ -398,6 +419,7 @@ export async function warmAllCaches(
       },
     ],
     [CACHE_KEYS.pdfs, fetchPdfBiblioteca],
+    [CACHE_KEYS.prompts, loadPromptsEdicao],
   ];
 
   const tarefas = jobs
