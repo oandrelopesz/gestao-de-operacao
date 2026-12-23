@@ -61,7 +61,25 @@ export async function agendarSugestoes(ids: string[], quando: Date | null): Prom
   const j = await chamarFuncao("atendimento", JSON.stringify({ acao: "agendar", ids, quando: quando ? quando.toISOString() : null }), "application/json", "Não foi possível agendar.");
   return j.agendadas as number;
 }
-export async function cancelarAgendadas(ids: string[]): Promise<void> { await chamarFuncao("atendimento", JSON.stringify({ acao: "cancelar", ids }), "application/json", "Não foi possível cancelar."); }
+export async function cancelarAgendadas(ids: string[]): Promise<number> { return (await chamarFuncao("atendimento", JSON.stringify({ acao: "cancelar", ids }), "application/json", "Não foi possível cancelar.")).canceladas as number; }
+/** Muda o horário das agendadas: a mais cedo vai para `quando`, as outras mantêm a distância. `ignoradas` = já estavam saindo. */
+export async function reagendarSugestoes(ids: string[], quando: Date): Promise<{ reagendadas: number; ignoradas: number }> {
+  const j = await chamarFuncao("atendimento", JSON.stringify({ acao: "reagendar", ids, quando: quando.toISOString() }), "application/json", "Não foi possível alterar o horário.");
+  return { reagendadas: j.reagendadas as number, ignoradas: j.ignoradas as number };
+}
+
+/** Mensagem ainda por sair (estado agendada) ligada a um cliente. */
+export interface Agendada { id: string; cliente_id: string; cliente: string; chat_nome: string; texto: string; anexos: Anexo[] | null; agendada_para: string; motivo: string; rodada: string }
+/** Relatório agendado na aba Relatórios (cancela e muda lá, vale para vários clientes de uma vez). */
+export interface RelatorioAgendado { id: string; quando: string; clientes: string[] }
+export async function listarAgendadas(): Promise<{ mensagens: Agendada[]; relatorios: RelatorioAgendado[] }> {
+  const [m, r] = await Promise.all([
+    t("atendimento_sugestoes").select("id, cliente_id, cliente, chat_nome, texto, anexos, agendada_para, motivo, rodada").eq("estado", "agendada").not("cliente_id", "is", null).not("agendada_para", "is", null).order("agendada_para").order("criado_em"),
+    t("relatorios_envio_agendamentos").select("id, quando, clientes").eq("estado", "agendado").order("quando"),
+  ]);
+  ok(m); ok(r);
+  return { mensagens: m.data ?? [], relatorios: r.data ?? [] };
+}
 export async function melhorarTexto(id: string, pedido?: string): Promise<string> {
   const j = await chamarFuncao("atendimento", JSON.stringify({ acao: "melhorar", id, pedido: pedido?.trim() || undefined }), "application/json", "Não foi possível melhorar com a IA.");
   return j.texto as string;

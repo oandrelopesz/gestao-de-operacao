@@ -3,8 +3,23 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   norm, chaveGrupo, jidDeTelefone, casarCliente, validarSugestoes, validarAlerta, validarResolvido, casarMencoes,
-  duplicado, avisoRodada, avisoAlerta, resumoLote, pausaAleatoria, esperaAte, LINK, chatsDoDia, chatCoberto,
+  duplicado, avisoRodada, avisoAlerta, resumoLote, pausaAleatoria, esperaAte, LINK, chatsDoDia, chatCoberto, deslocarHorarios,
 } from "./regras.ts";
+
+test("deslocarHorarios: a mais cedo vai para o novo horário e as outras mantêm a distância", () => {
+  const r = deslocarHorarios([
+    { id: "b", agendada_para: "2026-12-24T11:00:30.000Z" },
+    { id: "a", agendada_para: "2026-12-24T11:00:00.000Z" },
+    { id: "c", agendada_para: "2026-12-25T11:00:00.000Z" },
+  ], Date.parse("2026-12-30T12:00:00.000Z"));
+  assert.deepEqual(r, [
+    { id: "b", agendada_para: "2026-12-30T12:00:30.000Z" },
+    { id: "a", agendada_para: "2026-12-30T12:00:00.000Z" },
+    { id: "c", agendada_para: "2026-12-31T12:00:00.000Z" },
+  ]);
+  assert.deepEqual(deslocarHorarios([{ id: "x", agendada_para: "2026-12-24T11:00:00.000Z" }], Date.parse("2026-12-23T20:00:00.000Z")), [{ id: "x", agendada_para: "2026-12-23T20:00:00.000Z" }]);
+  assert.deepEqual(deslocarHorarios([], 0), []);
+});
 
 test("norm: minúsculo, espaços colapsados e pontas limpas", () => {
   assert.equal(norm("  Effect   | Dra. ANA "), "effect | dra. ana");

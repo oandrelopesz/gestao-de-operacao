@@ -140,6 +140,13 @@ export function chatsDoDia(
 export const chatCoberto = (cobertos: ChatDoDia[], jid: string | null, chat: string) =>
   cobertos.some((c) => (!!jid && c.jid === jid) || norm(c.chat) === norm(chat));
 
+/** Move um grupo de mensagens agendadas: a mais cedo vai para `novoMs` e as outras mantêm a mesma distância dela. Com uma só, é o horário exato. */
+export function deslocarHorarios(atuais: { id: string; agendada_para: string }[], novoMs: number): { id: string; agendada_para: string }[] {
+  if (!atuais.length) return [];
+  const menor = Math.min(...atuais.map((a) => Date.parse(a.agendada_para)));
+  return atuais.map((a) => ({ id: a.id, agendada_para: new Date(novoMs + (Date.parse(a.agendada_para) - menor)).toISOString() }));
+}
+
 export const pausaAleatoria = (rand: () => number = Math.random) => 20_000 + Math.floor(rand() * 40_001);
 export const esperaAte = (proximoEm: string | null, agoraMs: number) => (proximoEm ? Math.max(0, Date.parse(proximoEm) - agoraMs) : 0);
 

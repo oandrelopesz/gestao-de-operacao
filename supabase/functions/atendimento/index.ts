@@ -9,7 +9,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.21.0";
 import { acessoLiberado, iguais } from "../_comum/acesso.ts";
 import { evo, instAviso, instBusiness } from "../_comum/evolution.ts";
 import {
-  agenciaDaEtiqueta, assinaturaEnvio, chaveGrupo, avisoAlerta, avisoRodada, casarCliente, chatCoberto, chatsDoDia, casarMencoes, duplicado, esperaAte, jidDeTelefone, norm, pausaAleatoria, planoDeEnvio, resumoLote,
+  agenciaDaEtiqueta, assinaturaEnvio, chaveGrupo, avisoAlerta, avisoRodada, casarCliente, chatCoberto, chatsDoDia, casarMencoes, deslocarHorarios, duplicado, esperaAte, jidDeTelefone, norm, pausaAleatoria, planoDeEnvio, resumoLote,
   numerosInventados, validarAlerta, validarAnexos, validarResolvido, validarSugestoes, type Anexo, type Passo,
 } from "./regras.ts";
 import { horariosDosPassos, reordenarHorarios, validadeAposAgendar } from "./entregas.ts";
@@ -186,12 +186,32 @@ async function cancelar(c: any): Promise<Response> {
   const sb = banco(), agora = new Date().toISOString();
   // Avulsa cancelada não vira sugestão pendente: é descartada (também evita o índice único de pendente).
   const { data: av, error: e1 } = await sb.from("atendimento_sugestoes")
-    .update({ estado: "descartada", atualizado_em: agora }).in("id", ids).eq("estado", "agendada").eq("motivo", "Mensagem avulsa").select("id, anexos");
+    .update({ estado: "descartada", atualizado_em: agora }).in("id", ids).eq("estado", "agendada").in("motivo", ["Mensagem avulsa", "Resposta a alerta"]).select("id, anexos");
   const { data, error } = await sb.from("atendimento_sugestoes")
     .update({ estado: "pendente", agendada_para: null, lote: null, atualizado_em: agora }).in("id", ids).eq("estado", "agendada").select("id");
   if (error || e1) return json(500, { ok: false, erro: (error ?? e1)!.message });
   await liberarAnexos(sb, (av ?? []).flatMap((x: any) => x.anexos ?? []), "entregas/"); // passo de entrega cancelado volta a rascunho e precisa do arquivo
   return json(200, { ok: true, canceladas: (data?.length ?? 0) + (av?.length ?? 0) });
+}
+
+// Muda o horário de mensagens ainda agendadas (a mais cedo vai para `quando`, as outras mantêm a distância). Passos de entrega ficam de fora: têm escada própria.
+async function reagendar(c: any): Promise<Response> {
+  const ids: string[] = Array.isArray(c.ids) ? c.ids.filter((x: unknown) => typeof x === "string").slice(0, 200) : [];
+  if (!ids.length) return json(400, { ok: false, erro: "Informe as mensagens." });
+  const quando = c.quando == null ? null : new Date(c.quando);
+  if (!quando || Number.isNaN(quando.getTime())) return json(400, { ok: false, erro: "Informe a nova data e hora." });
+  if (quando.getTime() < Date.now() - 60_000) return json(400, { ok: false, erro: "Esse horário já passou. Escolha uma data no futuro." });
+  const sb = banco();
+  const { data, error } = await sb.from("atendimento_sugestoes").select("id, agendada_para, rodada").in("id", ids).eq("estado", "agendada").not("agendada_para", "is", null);
+  if (error) return json(500, { ok: false, erro: error.message });
+  const alvos = (data ?? []).filter((x: any) => !String(x.rodada).startsWith("entrega-"));
+  const novos = deslocarHorarios(alvos, quando.getTime());
+  // Condicional em estado='agendada': se o envio já começou entre a leitura e a gravação, a linha não muda.
+  const feitos = await Promise.all(novos.map((n) => sb.from("atendimento_sugestoes").update({ agendada_para: n.agendada_para, atualizado_em: new Date().toISOString() }).eq("id", n.id).eq("estado", "agendada").select("id")));
+  const falha = feitos.find((r: any) => r.error);
+  if (falha) return json(500, { ok: false, erro: (falha as any).error.message });
+  const reagendadas = feitos.filter((r: any) => r.data?.length).length;
+  return json(200, { ok: true, reagendadas, ignoradas: ids.length - reagendadas });
 }
 
 // Mensagem avulsa (sem sugestão do Grok): mesma fila, pausa, trava de teste e checagem de duplicado.
@@ -543,6 +563,7 @@ Deno.serve(async (req) => {
   if (!(await acessoLiberado(req))) return json(401, { ok: false, erro: "Acesso negado." });
   if (acao === "agendar") return await agendar(corpo);
   if (acao === "cancelar") return await cancelar(corpo);
+  if (acao === "reagendar") return await reagendar(corpo);
   if (acao === "melhorar") return await melhorar(corpo);
   if (acao === "avulsa") return await avulsa(corpo);
   if (acao === "entrega_agendar") return await entregaAgendar(corpo);

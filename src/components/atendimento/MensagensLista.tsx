@@ -16,12 +16,10 @@ import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
 import { enviarAvulsa, melhorarTextoSolto, type Anexo } from "@/lib/atendimentoApi";
 import { apagarR2, enviarR2 } from "@/lib/r2";
+import { AgendadasDialog, ATALHOS, diaH } from "@/components/atendimento/AgendadasDialog";
 import { formatarHorario } from "@/components/atendimento/CartaoSugestao";
 import { listarClientes, type ClienteRel } from "@/lib/relatoriosApi";
 
-/** Valor de <input type="datetime-local"> para hoje (+dias) no horário h. */
-const diaH = (dias: number, h: number) => { const d = new Date(); d.setDate(d.getDate() + dias); d.setHours(h, 0, 0, 0); const z = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:00`; };
-const ATALHOS: [string, number, number][] = [["Hoje 18h", 0, 18], ["Amanhã 8h", 1, 8], ["Amanhã 9h", 1, 9], ["Amanhã 14h", 1, 14]];
 const t = (nome: string) => supabase.from(nome as any) as any;
 const msg = (e: unknown, padrao: string) => (e instanceof Error ? e.message : padrao);
 type Destino = { jid: string; nome: string; tipo: string };
@@ -57,6 +55,7 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [agendadas, setAgendadas] = useState<Record<string, string[]>>({}); // cliente_id -> horários (ISO) das mensagens ainda por sair
   const [rascunhos, setRascunhos] = useState<Record<string, string>>({});
+  const [gerenciar, setGerenciar] = useState<{ id: string; nome: string } | null>(null); // cliente cujas agendadas estão abertas para mudar ou cancelar
 
   const [para, setPara] = useState<string[] | null>(null);
   const [texto, setTexto] = useState("");
@@ -221,7 +220,7 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
                   {ocultos.has(c.id) ? <Eye size={14} /> : <EyeOff size={14} />}
                 </Button>
               </div>
-              {agendadas[c.id]?.length ? <Badge className="max-w-full justify-start gap-1 truncate border-amber-500/40 bg-amber-500/15 text-amber-700 hover:bg-amber-500/15 dark:text-amber-300" title={agendadas[c.id].map(formatarHorario).join(" · ")}><CalendarClock size={12} className="shrink-0" /><span className="truncate">Mensagem agendada: {formatarHorario(agendadas[c.id][0])}{agendadas[c.id].length > 1 ? ` (+${agendadas[c.id].length - 1})` : ""}</span></Badge> : null}
+              {agendadas[c.id]?.length ? <Badge role="button" tabIndex={0} onClick={() => setGerenciar({ id: c.id, nome: c.nome })} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setGerenciar({ id: c.id, nome: c.nome }); } }} className="max-w-full cursor-pointer justify-start gap-1 truncate border-amber-500/40 bg-amber-500/15 text-amber-700 hover:bg-amber-500/25 dark:text-amber-300" title={`${agendadas[c.id].map(formatarHorario).join(" · ")} — clique para alterar ou cancelar`}><CalendarClock size={12} className="shrink-0" /><span className="truncate">Mensagem agendada: {formatarHorario(agendadas[c.id][0])}{agendadas[c.id].length > 1 ? ` (+${agendadas[c.id].length - 1})` : ""}</span></Badge> : null}
               {d ? <Badge variant="secondary" className="max-w-full justify-start truncate">{d.tipo === "grupo" ? "Grupo" : "Contato"}: {d.nome}</Badge> : <Badge variant="outline" className="max-w-full justify-start whitespace-normal text-destructive">Sem destino (ligue na subaba Clientes)</Badge>}
               <Textarea value={rascunho} disabled={!d} rows={3} className="resize-y text-sm" placeholder="Escreva a mensagem..." aria-label={`Mensagem para ${c.nome}`}
                 onChange={(e) => setRascunhos((p) => ({ ...p, [c.id]: e.target.value }))} />
@@ -348,6 +347,7 @@ export function MensagensLista({ onMudou }: { onMudou: () => void }) {
           </div>
         </DialogContent>
       </Dialog>
+      <AgendadasDialog clienteIds={gerenciar ? [gerenciar.id] : null} titulo={`Agendamentos de ${gerenciar?.nome ?? ""}`} onFechar={() => setGerenciar(null)} onMudou={() => { void carregar(); onMudou(); }} />
     </div>
   );
 }
